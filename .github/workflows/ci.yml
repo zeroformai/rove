@@ -70,8 +70,6 @@ jobs:
     runs-on: blacksmith-4vcpu-ubuntu-2404
     container: rust:1.99.1-bookworm
     timeout-minutes: 40
-    env:
-      APT_PACKAGES: pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
     steps:
       - uses: useblacksmith/checkout@v1
         with:
@@ -87,26 +85,10 @@ jobs:
           workspaces: native
           key: debian-bookworm-linux-package
 
-      - name: Resolve GTK and WebKitGTK build dependencies
-        id: apt
-        run: |
-          apt-get update
-          echo "key=$(apt-get install -s --no-install-recommends $APT_PACKAGES | grep '^Inst ' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-
-      # A directory of its own: the image's docker-clean hook deletes .debs from /var/cache/apt/archives.
-      - name: Cache GTK and WebKitGTK build dependencies
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/apt-archives/*.deb
-          key: apt-debian-bookworm-webkitgtk-${{ steps.apt.outputs.key }}
-          restore-keys: apt-debian-bookworm-webkitgtk-
-
       - name: Install GTK and WebKitGTK build dependencies
         run: |
-          archives="$HOME/.cache/apt-archives"
-          mkdir -p "$archives/partial"
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Dir::Cache::Archives="$archives" $APT_PACKAGES
-          apt-get autoclean -o Dir::Cache::Archives="$archives"
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
 
       - run: npm ci
       - run: npm run build
