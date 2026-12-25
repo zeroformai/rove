@@ -209,21 +209,17 @@ type Row = {
   detail: string;
   kind: "toggle" | "select" | "input" | "button" | "status";
   animation?: AnimationId;
-  setting?: keyof Settings;
   forcedOn?: boolean;
   options?: readonly (readonly [string | number, string])[];
   action?: string;
   keywords?: string;
-};
+} & (
+  | { setting: keyof Settings; requiresRestart: true; restartHint?: string }
+  | { setting?: keyof Settings; requiresRestart?: false; restartHint?: never }
+);
 type Group = { pane: SettingsPane; motion?: true; title: string; rows: Row[] };
 const devtoolsMcpFromEnv = window.__ERA_DEVTOOLS_MCP_FROM_ENV__ === true;
 const startupSettings = settingsFor(window.__ERA_INITIAL_STATE__?.settings);
-const restartRequired = computed(() => b.nativePopup && (
-  b.settings.websiteLanguage !== startupSettings.websiteLanguage ||
-  b.settings.secureDns !== startupSettings.secureDns ||
-  b.settings.webRtcAddressProtection !== startupSettings.webRtcAddressProtection ||
-  (!devtoolsMcpFromEnv && b.settings.devtoolsMcp !== startupSettings.devtoolsMcp)
-));
 const groups = computed<Group[]>(() => [
   {
     pane: "general",
@@ -526,32 +522,32 @@ const groups = computed<Group[]>(() => [
       {
         id: "font-fingerprint-protection",
         title: b.t("字体指纹保护"),
-        detail: b.t("阻止网站读取本机字体列表，并限制网页脚本通过本地字体源探测已安装的字体。") + " " +
-          b.t("更改后重启 Rove 生效。"),
+        detail: b.t("阻止网站读取本机字体列表，并限制网页脚本通过本地字体源探测已安装的字体。"),
         kind: "toggle",
         setting: "fontFingerprintProtection",
+        requiresRestart: true,
         keywords: "font fingerprint protection local fonts 字體指紋 字型",
       },
       {
         id: "secure-dns",
         title: b.t("安全 DNS"),
-        detail: b.t("当前 DNS 服务支持时，通过 HTTPS 加密网页的 DNS 查询。无法使用或关闭时，使用系统 DNS。") + " " +
-          b.t(window.__ERA_SECURE_DNS_PREFERENCE_FAILED__
-            ? "安全 DNS 设置未能应用，请重启 Rove 后重试。"
-            : "更改后重启 Rove 生效。"),
+        detail: b.t("当前 DNS 服务支持时，通过 HTTPS 加密网页的 DNS 查询。无法使用或关闭时，使用系统 DNS。"),
         kind: "toggle",
         setting: "secureDns",
+        requiresRestart: true,
+        restartHint: window.__ERA_SECURE_DNS_PREFERENCE_FAILED__
+          ? b.t("安全 DNS 设置未能应用，请重启 Rove 后重试。") : undefined,
         keywords: "secure DNS DNS over HTTPS DoH 加密 域名解析 網域名稱解析",
       },
       {
         id: "webRtcAddressProtection",
         title: b.t("WebRTC 地址保护"),
-        detail: b.t("限制 WebRTC 使用未经过代理的 UDP 连接，减少 IP 地址暴露。部分音视频通话可能受影响。") + " " +
-          b.t(window.__ERA_WEB_RTC_PREFERENCE_FAILED__
-            ? "无法应用 WebRTC 地址保护设置，请重启 Rove 后重试。"
-            : "更改后重启 Rove 生效。"),
+        detail: b.t("限制 WebRTC 使用未经过代理的 UDP 连接，减少 IP 地址暴露。部分音视频通话可能受影响。"),
         kind: "toggle",
         setting: "webRtcAddressProtection",
+        requiresRestart: true,
+        restartHint: window.__ERA_WEB_RTC_PREFERENCE_FAILED__
+          ? b.t("无法应用 WebRTC 地址保护设置，请重启 Rove 后重试。") : undefined,
         keywords: "webrtc ip address protection proxy vpn udp 代理",
       },
       {
@@ -603,9 +599,10 @@ const groups = computed<Group[]>(() => [
       {
         id: "website-language",
         title: b.t("网站使用的语言"),
-        detail: b.t("向网站发送首选语言。网站可自行决定显示语言，更改后重启 Rove 生效。"),
+        detail: b.t("向网站发送首选语言。网站可自行决定显示语言。"),
         kind: "select",
         setting: "websiteLanguage",
+        requiresRestart: true,
         options: WEBSITE_LANGUAGES.map(([id, label]) => [id, id ? label : b.t(label)] as const),
         keywords: "website language accept-language 网页语言 網站語言",
       },
@@ -689,18 +686,26 @@ const groups = computed<Group[]>(() => [
         id: "devtoolsMcp",
         title: "Chrome DevTools MCP",
         detail: b.t("允许本机 MCP 客户端通过无需身份验证的端口访问和调试网页。") + " " +
-          b.t("启用后，部分网站的人机验证可能失败。") + " " +
-          b.t(devtoolsMcpFromEnv
-            ? "此接口由 ROVE_DEVTOOLS_MCP 启用。清除该变量并重启 Rove 后可在此更改。"
-            : "更改后重启 Rove 生效。"),
+          b.t("启用后，部分网站的人机验证可能失败。"),
         kind: "toggle",
         setting: "devtoolsMcp",
+        requiresRestart: true,
+        restartHint: devtoolsMcpFromEnv
+          ? b.t("此接口由 ROVE_DEVTOOLS_MCP 启用。清除该变量并重启 Rove 后可在此更改。") : undefined,
         forcedOn: devtoolsMcpFromEnv,
         keywords: "cdp devtools remote debugging 开发者工具 開發人員工具",
       },
     ],
   },
 ]);
+const restartRequired = computed(() => b.nativePopup && groups.value.some(group =>
+  group.rows.some(row => row.requiresRestart && !row.forcedOn && b.settings[row.setting] !== startupSettings[row.setting]),
+));
+function withRestartHint(row: Row): Row {
+  if (!row.requiresRestart) return row;
+  const hint = row.restartHint ?? b.t("更改后重启 Rove 生效。");
+  return { ...row, detail: `${row.detail} ${hint}` };
+}
 const windowsRows = new Set([
   "animation-extensions", "animation-extensionPage", "animation-extensionProgress", "animation-extensionDialog",
   "animation-sidebarBlur", "animation-splitSwap", "animation-sidebarResize", "animation-tabPreview", "animation-tabSnapshot", "animation-screenshot",
@@ -714,7 +719,7 @@ const visibleGroups = computed(() =>
     if (b.linux && windowsPanes.has(group.pane)) return [];
     if (!searching.value && (group.pane !== pane.value || !!group.motion !== motionPage.value)) return [];
     const meta = SETTINGS_PANES.find((p) => p.id === group.pane)!;
-    const rows = group.rows.filter(
+    const rows = group.rows.map(withRestartHint).filter(
       (row) =>
         (!b.linux || !windowsRows.has(row.id)) && (
           !searching.value ||

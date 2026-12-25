@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PinFolder, Tab } from "../../lib/types";
 import TabItem from "./TabItem.vue";
-import { computed, ref } from "vue";
+import { computed, ref, watchEffect } from "vue";
 import { useTabDrag } from "../../lib/tab-drag";
 import type { TabRow } from "../../lib/tab-rows";
 
@@ -16,8 +16,7 @@ const committing = computed(() => {
 const keyOf = (tab: Tab) => tab.bookmarkId || tab.id;
 const sourceHere = computed(() => drag?.state.value?.source === group.value?.$el);
 const sourceAway = computed(() => sourceHere.value && drag?.state.value?.target && drag.state.value.target !== group.value?.$el);
-const entries = computed(() => {
-  const state = drag?.state.value;
+const hostEntries = computed(() => {
   const rows: { key: string; row?: TabRow; folder?: PinFolder }[] = props.rows.map((row) => ({ key: keyOf(row.tab), row }));
   if (props.order) {
     const ordered = new Map([...rows, ...(props.folders ?? []).map((folder) => ({ key: folder.id, folder }))].map((entry) => [entry.key, entry]));
@@ -27,7 +26,20 @@ const entries = computed(() => {
       return entry ? [entry] : [];
     }), ...ordered.values());
   }
-  if (!state || state.target !== group.value?.$el) return rows;
+  return rows;
+});
+
+watchEffect(() => {
+  const drop = drag?.state.value;
+  if (!drop || drop.dragging || drop.source !== drop.target || drop.target !== group.value?.$el) return;
+  // A title or loading update can arrive before the native reorder.
+  if (hostEntries.value[drop.index]?.key === drop.key) drag?.acknowledgeReorder();
+});
+
+const entries = computed(() => {
+  const state = drag?.state.value;
+  if (!state || state.target !== group.value?.$el) return hostEntries.value;
+  const rows = hostEntries.value.slice();
   const source = rows.findIndex((row) => row.key === state.key);
   const moving = source >= 0 ? rows.splice(source, 1)[0]! : { key: "tab-drag-gap" };
   rows.splice(state.index, 0, moving);

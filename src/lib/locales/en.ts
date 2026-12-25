@@ -14,7 +14,7 @@ export const english: Readonly<Record<string, string>> = {
   "首选语言": "Preferred languages",
   "用于显示 Rove 的菜单、设置和提示。": "Used for Rove’s menus, settings, and messages.",
   "网站使用的语言": "Website language",
-  "向网站发送首选语言。网站可自行决定显示语言，更改后重启 Rove 生效。": "Sends your preferred language to websites. Each website can choose its display language. Restart Rove to apply.",
+  "向网站发送首选语言。网站可自行决定显示语言。": "Sends your preferred language to websites. Each website can choose its display language.",
   "拼写检查": "Spell check",
   "在网页中检查拼写": "Check spelling on web pages",
   "由 Windows 和 WebView2 管理，取决于输入语言与网站设置。": "Managed by Windows and WebView2, depending on your input language and the site’s settings.",

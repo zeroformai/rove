@@ -16,6 +16,7 @@ async function setup(page: Page, extraTabs = 0, animation: "standard" | "full" =
   }
   await page.evaluate((state) => window.__ERA_RECEIVE__!({ type: "state", state }), state);
   await expect(page.locator(".tab-enter-active")).toHaveCount(0);
+  return state;
 }
 
 async function start(page: Page, id: string) {
@@ -130,6 +131,35 @@ test("real mouse drags keep a solid row under the pointer and insert after the l
   await row(page, "github").dragTo(row(page, "wiki"), { targetPosition: { x: 60, y: 27 } });
   await expect(page.locator(".pinned-tabs .tab-row").last()).toHaveAttribute("data-tab-id", "github");
   await expect(page.locator(".tab-drag-item, .tab-drag-source, .tab-drag-gap")).toHaveCount(0);
+});
+
+for (const tabMove of [true, false]) test(`saved full motion keeps the drop in place across native updates (tabMove=${tabMove})`, async ({ page }) => {
+  const state = await setup(page, 0, "full");
+  state.settings!.animationOverrides = { tabMove, tabDrop: true, tabTilt: true, tabShape: true };
+  await page.addInitScript(state => {
+    window.__ERA_NATIVE__ = true;
+    window.__ERA_INITIAL_STATE__ = state;
+    window.ipc = { postMessage(message) {
+      if (JSON.parse(message).type === "reorder") document.body.dataset.reordered = "true";
+    } };
+  }, state);
+  await page.reload();
+  await expect(row(page, "gamma")).toBeVisible();
+  await expect(page.locator(".tab-enter-active")).toHaveCount(0);
+  await start(page, "gamma");
+  await over(page, "alpha");
+  await page.mouse.up();
+  await expect(page.locator("body")).toHaveAttribute("data-reordered", "true");
+  const update = () => page.evaluate(state => window.__ERA_RECEIVE__!({ type: "state", state }), state);
+  state.tabs.find(tab => tab.id === "beta")!.title = "Updated";
+  await update();
+  const expected = ["start", "gamma", "alpha", "beta"];
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  expect(await order(page)).toEqual(expected);
+  state.tabs.splice(state.tabs.findIndex(tab => tab.id === "alpha"), 0, state.tabs.pop()!);
+  await update();
+  expect(await order(page)).toEqual(expected);
+  await expect(page.locator(".tab-list .tab-move")).toHaveCount(0);
 });
 
 test("a quick release finishes neighbouring moves before the preview settles", async ({ page }) => {

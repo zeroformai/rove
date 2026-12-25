@@ -18,6 +18,7 @@ interface TabDrag {
 interface TabDragContext {
   state: Ref<TabDrag | undefined>;
   committing: Ref<TabDrag | undefined>;
+  acknowledgeReorder: () => void;
   menuOpen: Ref<boolean>;
 }
 
@@ -496,8 +497,9 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
   }
   function visibilityChanged() { if (document.hidden) reset(); }
   watch([() => b.state.tabs, () => b.state.pins, () => b.state.pinLayouts], () => {
-    // An acknowledgement can arrive after a new press has already started.
-    if (state.value?.dragging === false) reset();
+    // Same-list reorders are acknowledged by TabList once the order matches.
+    const drop = state.value;
+    if (drop?.dragging === false && drop.source !== drop.target) reset();
   });
   watch([() => b.state.activeSpace, () => b.state.sidebarCollapsed, () => b.spaceFormOpen, () => b.agentActiveTab], reset);
   onMounted(() => {
@@ -524,6 +526,6 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     document.removeEventListener("visibilitychange", visibilityChanged);
     window.removeEventListener("blur", reset);
   });
-  provide(tabDragKey, { state, committing, menuOpen });
+  provide(tabDragKey, { state, committing, menuOpen, acknowledgeReorder: reset });
   return { press, captureLost };
 }

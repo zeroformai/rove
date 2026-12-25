@@ -244,6 +244,22 @@ test("DevTools MCP has a dedicated experimental setting and appears in search", 
   await expect(toggle).not.toBeChecked();
 });
 
+test("restart hints preserve preference failures and environment overrides", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__ERA_SECURE_DNS_PREFERENCE_FAILED__ = true;
+    window.__ERA_WEB_RTC_PREFERENCE_FAILED__ = true;
+    window.__ERA_DEVTOOLS_MCP_FROM_ENV__ = true;
+  });
+  await page.reload();
+  await chooseBrowserMenuItem(page, "设置");
+  await page.getByRole("searchbox", { name: "查找设置" }).fill("重启 Rove");
+  await expect(page.getByRole("switch", { name: "安全 DNS" })).toHaveAccessibleDescription(/安全 DNS 设置未能应用，请重启 Rove 后重试。$/);
+  await expect(page.getByRole("switch", { name: "WebRTC 地址保护" })).toHaveAccessibleDescription(/无法应用 WebRTC 地址保护设置，请重启 Rove 后重试。$/);
+  const mcp = page.getByRole("switch", { name: "Chrome DevTools MCP" });
+  await expect(mcp).toBeDisabled();
+  await expect(mcp).toHaveAccessibleDescription(/清除该变量并重启 Rove 后可在此更改。$/);
+});
+
 test("desktop settings offer a restart until all startup preferences are restored", async ({ page }) => {
   type RestartTestWindow = Window & { restartCommands: Command[] };
   await page.addInitScript(() => {
@@ -269,10 +285,20 @@ test("desktop settings offer a restart until all startup preferences are restore
   await page.reload();
 
   const header = page.locator(".settings-page-header");
+  const search = header.getByRole("searchbox");
   const restart = header.getByRole("button", { name: "立即重启", exact: true });
+  const fonts = page.getByRole("switch", { name: "字体指纹保护", exact: true });
   const dns = page.getByRole("switch", { name: "安全 DNS", exact: true });
   const rtc = page.getByRole("switch", { name: "WebRTC 地址保护", exact: true });
   await page.getByRole("combobox", { name: "跟踪防护", exact: true }).selectOption("strict");
+  await expect(restart).toHaveCount(0);
+  await fonts.click();
+  await expect(restart).toBeVisible();
+  await search.fill("网站使用的语言");
+  await expect(fonts).toHaveCount(0);
+  await expect(restart).toBeVisible();
+  await search.clear();
+  await fonts.click();
   await expect(restart).toHaveCount(0);
   await dns.click();
   await expect(header.getByRole("status")).toHaveText("重启 Rove 以应用设置更改。");
@@ -282,7 +308,15 @@ test("desktop settings offer a restart until all startup preferences are restore
   await rtc.click();
   await expect(restart).toHaveCount(0);
 
-  await header.getByRole("searchbox").fill("DevTools MCP");
+  await search.fill("更改后重启 Rove 生效");
+  const website = page.getByRole("combobox", { name: "网站使用的语言", exact: true });
+  await expect(website).toHaveAccessibleDescription(/更改后重启 Rove 生效。$/);
+  await website.selectOption("ja-JP");
+  await expect(restart).toBeVisible();
+  await website.selectOption("");
+  await expect(restart).toHaveCount(0);
+
+  await search.fill("DevTools MCP");
   await page.getByRole("switch", { name: "Chrome DevTools MCP", exact: true }).click();
   await expect(restart).toBeVisible();
   await restart.click();
