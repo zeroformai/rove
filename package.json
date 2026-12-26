@@ -1,6 +1,6 @@
 {
   "name": "rove",
-  "version": "0.1.6",
+  "version": "0.2.0-beta1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,6 +23,8 @@
     "test:native:performance": "node scripts/native-performance-smoke.mjs",
     "test:native:tab-switch": "node scripts/native-tab-switch-performance.mjs",
     "test:native:errors": "node scripts/native-error-page-smoke.mjs",
+    "test:native:recovery": "node scripts/native-webview-recovery-smoke.mjs",
+    "test:native:upgrade": "node scripts/native-upgrade-smoke.mjs",
     "test:native:onboarding": "npm run build && cargo build --manifest-path native/Cargo.toml && node scripts/native-onboarding-smoke.mjs",
     "test:native:import": "npm run build && cargo build --manifest-path native/Cargo.toml && node scripts/native-import-smoke.mjs",
     "test:native:default-browser": "npm run build && cargo build --manifest-path native/Cargo.toml && node scripts/native-default-browser-smoke.mjs",

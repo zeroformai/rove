@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version || "0.1.6") },
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version || "0.2.0-beta1") },
   plugins: [vue()],
   base: "./",
   server: {

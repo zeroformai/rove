@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  "网页进程意外退出，请重新加载。": "The web process stopped unexpectedly. Reload the page to try again.",
   "请在当前用户独占且可写的目录中运行 Rove，自动更新不支持提权。": "Run Rove from a private, writable directory owned by your user. Updates do not elevate privileges.",
   "检查 GitHub 上的 Linux Canary 更新。": "Check GitHub for Linux Canary updates.",
   "此 Linux 构建不支持自动更新，请安装官方 Canary 便携包。": "This Linux build cannot update automatically. Install the official Canary portable package.",

@@ -41,7 +41,7 @@ use webview2_com::{
         COREWEBVIEW2_NAVIGATION_KIND_BACK_OR_FORWARD, COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT,
     },
     NavigationCompletedEventHandler, NavigationStartingEventHandler, NewWindowRequestedEventHandler,
-    SourceChangedEventHandler, WindowCloseRequestedEventHandler,
+    SourceChangedEventHandler,
 };
 use windows::{
     core::{Interface, BOOL, PWSTR, HSTRING},
@@ -74,13 +74,15 @@ use wry::{
     WebViewExtWindows,
 };
 
+mod recovery;
+
 static ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../dist");
 const AGENT_TAB_PAGE_SIZE: usize = 8;
 
 struct BrowsingDataClear {
     request_id: Option<String>,
     pending: VecDeque<BrowsingDataKind>,
-    view: Option<WebView>,
+    view: Option<(BrowsingDataKind, WebView)>,
 }
 
 enum HistoryAction {
@@ -204,7 +206,7 @@ enum Event {
     SplitResize,
     SidebarResize,
     SplitExited(u64),
-    DataCleared(BrowsingDataKind, bool),
+    DataCleared(BrowsingDataKind, isize, bool),
     HistoryCleared(bool),
     HistorySearch(
         crate::history_search::Request,
@@ -213,9 +215,10 @@ enum Event {
     HistoryPage(String, rusqlite::Result<crate::history::Page>),
     HistoryEdited(String, rusqlite::Result<(bool, bool)>),
     Command(Command),
-    Title(String, String),
+    RecoverWebViews,
+    Title(String, isize, String),
     Load(String, isize, PageLoad),
-    Source(String, String, bool),
+    Source(String, isize, String, bool),
     PageFullscreen(String, isize, bool),
     Favicon(String, String, String),
     /// Icon links the loaded page declares, for the sharper fetch that follows.
@@ -256,7 +259,7 @@ enum Event {
     /// A page's controller reported a new zoom factor.
     Zoom(String, isize, f64),
     /// A page started or stopped playing sound.
-    Audio(String, bool),
+    Audio(String, isize, bool),
     MediaControlFinished(String, u64, crate::site::MediaOutcome),
     NowPlayingDetails(String, u64, Option<crate::site::NowPlayingDetails>),
     /// The download list changed; persist only for starts and state changes,
@@ -271,7 +274,7 @@ enum Event {
     /// while give their memory back.
     SleepTick,
     /// A background page's `TrySuspend` finished; `true` when it slept.
-    SleepDone(String, bool),
+    SleepDone(String, isize, bool),
     StorageWriteError(String),
     PermissionsChanged,
     UpdateChecked(UpdateTask, Result<crate::updates::Offer, crate::updates::Report>),
@@ -299,6 +302,7 @@ struct Page {
     zoom_default: Cell<f64>,
     navigation: Rc<NavigationPolicy>,
     error_page: Rc<crate::error_page::ErrorPage>,
+    renderer: Rc<recovery::Renderer>,
     /// The page is suspended (`ICoreWebView2_3::TrySuspend`). Runtime only.
     sleeping: Rc<Cell<bool>>,
     /// A suspension is in flight; do not ask for another.
@@ -635,6 +639,7 @@ struct App {
     /// Reuse the first WebView2 environment for every controller in the
     /// browsing profile. WebContext only stores its data path on Windows.
     web_environment: Option<ICoreWebView2Environment>,
+    web_recovery: recovery::Recovery,
     website_language_failed: bool,
     // These settings are fixed when the WebView2 environments start.
     devtools_mcp_enabled: bool,
@@ -883,6 +888,7 @@ pub fn run(update_message: Option<String>) -> Result<(), Box<dyn std::error::Err
         first_show: true,
         context: WebContext::new(Some(browsing_data)),
         web_environment: None,
+        web_recovery: Default::default(),
         website_language_failed: false,
         devtools_mcp_enabled: state.settings.devtools_mcp || devtools_mcp_from_env,
         font_fingerprint_protection: state.settings.font_fingerprint_protection,
@@ -1250,6 +1256,11 @@ impl App {
         self.peek.as_ref().filter(|peek| peek.tab.id == id).map(|peek| &peek.page)
             .or_else(|| self.pages.get(id))
             .filter(|page| page.view.hwnd().0 as isize == hwnd)
+    }
+    fn owns_webview(&self, id: &str, hwnd: isize) -> bool {
+        self.page_with_handle(id, hwnd).is_some() || self.reader.as_ref().is_some_and(|reader| {
+            reader.id == id && reader.original.view.hwnd().0 as isize == hwnd
+        })
     }
     fn can_present_fullscreen(&self, id: &str, hwnd: isize) -> bool {
         self.page_with_handle(id, hwnd).is_some_and(|page| page.visible.get())
@@ -1848,7 +1859,8 @@ impl App {
             visible: Cell::new(false), bounds: Rc::new(Cell::new(None)), viewport: Rc::new(Cell::new(None)),
             dark: Cell::new(self.state.theme == "dark"), transparent: true, zoom_default: Cell::new(1.0),
             navigation: Rc::new(NavigationPolicy { external_document: Default::default(), bookmarked: Cell::new(false), current: RefCell::new(url.clone()), host_navigation: Cell::new(false) }),
-            error_page, sleeping: Rc::new(Cell::new(false)), sleep_pending: Rc::new(Cell::new(false)), sleep_failed_at: Cell::new(None),
+            error_page, renderer: Default::default(),
+            sleeping: Rc::new(Cell::new(false)), sleep_pending: Rc::new(Cell::new(false)), sleep_failed_at: Cell::new(None),
         };
         if let Some(original) = self.pages.insert(id.clone(), page) {
             if let Some(page) = self.pages.get_mut(&id) { page.thumbnail_version = original.thumbnail_version + 1; }
@@ -2420,7 +2432,7 @@ impl App {
                 BrowsingDataKind::Downloads => self.clear_finished_downloads(false).map_err(Into::into),
                 BrowsingDataKind::Cache | BrowsingDataKind::SiteData => match self.clear_web_browsing_data(kind) {
                     Ok(view) => {
-                        self.data_clear.as_mut().unwrap().view = Some(view);
+                        self.data_clear.as_mut().unwrap().view = Some((kind, view));
                         return;
                     }
                     Err(error) => Err(error),
@@ -2442,8 +2454,9 @@ impl App {
             .build_as_child(self.window.as_ref().ok_or("窗口尚未就绪")?)?;
         self.remember_web_environment(&view)?;
         let proxy = self.proxy.clone();
+        let hwnd = view.hwnd().0 as isize;
         web_settings::clear(&view, kind, move |ok| {
-            let _ = proxy.send_event(Event::DataCleared(kind, ok));
+            let _ = proxy.send_event(Event::DataCleared(kind, hwnd, ok));
         })?;
         Ok(view)
     }
@@ -2646,6 +2659,9 @@ impl App {
     fn remember_web_environment(&mut self, view: &WebView) -> windows::core::Result<()> {
         crate::inprivate::verify(view)?;
         self.web_environment.get_or_insert_with(|| view.environment());
+        if let Err(error) = self.web_recovery.watch(view, self.proxy.clone()) {
+            eprintln!("Rove WebView2 process monitor: {error}");
+        }
         if web_settings::set_tracking_protection(view, self.state.settings.tracking_protection).is_err() {
             self.error("无法应用跟踪防护等级，请重试。");
         }
@@ -2658,7 +2674,7 @@ impl App {
             .or_else(|| self.peek.as_ref().map(|peek| &peek.page.view))
             .or_else(|| self.preview_renders.values().next().map(|preview| &preview.view))
             .or_else(|| self.extension_view.as_ref().map(|extension| &extension.view))
-            .or_else(|| self.data_clear.as_ref().and_then(|clear| clear.view.as_ref()));
+            .or_else(|| self.data_clear.as_ref()?.view.as_ref().map(|(_, view)| view));
         let Some(view) = view else {
             // The next browsing WebView applies the saved choice when it opens.
             return Ok(());
@@ -2677,8 +2693,6 @@ impl App {
             current: RefCell::new(tab.url.clone()),
             host_navigation: Cell::new(false),
         });
-        let p = self.proxy.clone();
-        let id = tab.id.clone();
         let extension_id = url::Url::parse(&tab.url).ok()
             .as_ref().and_then(model::extension_id).map(str::to_owned);
         let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection)
@@ -2702,9 +2716,6 @@ impl App {
             // Zigzag's SwipeNavigation: WebView2 performs the macOS-style
             // two-finger back/forward swipe itself, including its own animation.
             .with_back_forward_navigation_gestures(true)
-            .with_document_title_changed_handler(move |title| {
-                let _ = p.send_event(Event::Title(id.clone(), title));
-            })
             // The page adapters use standard window requests. Websites have no application IPC.
             .build_as_child(self.window.as_ref().unwrap())?;
         self.remember_web_environment(&view)?;
@@ -2734,7 +2745,8 @@ impl App {
             self.live_settings.clone(),
         )?;
         let error_page = crate::error_page::install(&view, self.state.theme == "dark", &self.state.settings.language)?;
-        register_page_loading(&view, tab.id.clone(), self.proxy.clone())?;
+        let renderer = Rc::new(recovery::Renderer::default());
+        register_page_loading(&view, tab.id.clone(), self.proxy.clone(), renderer.clone())?;
         let _ = crate::site::set_muted(&view, tab.muted);
         let permission_document = Rc::new(permissions::Document::default());
         let proxy = self.proxy.clone();
@@ -2762,26 +2774,15 @@ impl App {
             zoom_default: Cell::new(1.0),
             navigation,
             error_page,
+            renderer,
             sleeping: Rc::new(Cell::new(false)),
             sleep_pending: Rc::new(Cell::new(false)),
             sleep_failed_at: Cell::new(None),
         };
         page.restore_zoom(tab.zoom.unwrap_or_else(|| self.site_zoom_for(&tab.url)));
-        if web_popup {
-            let id = tab.id.clone();
-            let proxy = self.proxy.clone();
-            unsafe {
-                page.view.webview().add_WindowCloseRequested(
-                    &WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
-                        let _ = proxy.send_event(Event::Command(Command::Close { id: Some(id.clone()) }));
-                        Ok(())
-                    })),
-                    &mut 0,
-                )?;
-            }
-            // WebView2 requires an un-navigated child to preserve WindowProxy, the
-            // opener and subsequent JS location changes. The engine starts the load.
-        } else {
+        // WebView2 requires an un-navigated child to preserve WindowProxy, the
+        // opener and subsequent JS location changes. The engine starts the load.
+        if !web_popup {
             page.navigation.host_navigation.set(model::is_local_file(&tab.url));
             page.view.load_url(&tab.url)?;
         }
@@ -3096,13 +3097,14 @@ impl App {
             let sleeping = page.sleeping.clone();
             let pending = page.sleep_pending.clone();
             let callback_id = id.clone();
+            let hwnd = page.view.hwnd().0 as isize;
             let handler = TrySuspendCompletedHandler::create(Box::new(move |result, suspended| {
                 pending.set(false);
                 let slept = result.is_ok() && suspended;
                 if slept {
                     sleeping.set(true);
                 }
-                let _ = proxy.send_event(Event::SleepDone(callback_id.clone(), slept));
+                let _ = proxy.send_event(Event::SleepDone(callback_id.clone(), hwnd, slept));
                 Ok(())
             }));
             // SAFETY: same live WebView on the UI thread; WebView2 owns the
@@ -3425,6 +3427,36 @@ impl App {
             }
         }
         None
+    }
+    fn page_closed(&mut self, id: &str) {
+        // Wry has already destroyed the HWND. Closing it through the animated
+        // tab command would try to capture the old pane and dismiss unrelated Peek.
+        if self.peek.as_ref().is_some_and(|peek| peek.tab.id == id) {
+            self.close_find(true);
+            self.close_peek();
+            return;
+        }
+        let visible = self.state.visible_tab(id);
+        if visible && self.peek.is_none() {
+            self.close_find(true);
+            self.close_extension_menu();
+        }
+        if self.reader.as_ref().is_some_and(|reader| reader.id == id) {
+            self.reader.take();
+            self.publish_reader();
+        }
+        self.pages.remove(id);
+        self.playing.remove(id);
+        self.state.close(id);
+        self.save();
+        self.publish();
+        if self.peek.as_ref().is_some_and(|peek| peek.source_id == id) {
+            self.close_peek();
+        } else if let Err(error) = self.sync() {
+            self.error(error);
+        } else if visible && self.peek.is_none() && !self.overlay {
+            self.focus_page_or_ui();
+        }
     }
     fn close_peek(&mut self) {
         self.close_page_menu();
@@ -5607,11 +5639,9 @@ impl App {
                 return;
             }
             Command::PeekLayout { id, rect } => {
-                if rect.valid() {
-                    if let Some(p) = self.peek.as_mut().filter(|p| p.tab.id == id) {
-                        p.rect = Some(rect)
-                    }
-                }
+                // A final resize can arrive after its Peek has closed.
+                let Some(p) = self.peek.as_mut().filter(|p| p.tab.id == id && rect.valid()) else { return; };
+                p.rect = Some(rect);
                 self.capture_opening_surface();
             }
             Command::Navigate { url, id: None } if self.peek.is_some() => {
@@ -5926,6 +5956,7 @@ impl App {
                     if let Some(e) = event_loop { e.exit(); }
                 } else {
                     self.emit(json!({"type":"quitConfirmation","visible":false}));
+                    self.recover_webviews();
                 }
                 return;
             }
@@ -6213,6 +6244,15 @@ impl App {
                     };
                     if let Err(error) = action.navigate(page) {
                         self.error(error);
+                    }
+                } else if matches!(c, Command::Reload { .. }) {
+                    // A failed or rate-limited recovery can leave a visible tab
+                    // without a controller. Explicit reload must still work.
+                    let target = id.as_ref().unwrap_or(&self.state.active_tab);
+                    if self.state.visible_tab(target) && self.state.tabs.iter()
+                        .any(|tab| &tab.id == target && model::is_tab_page(&tab.url))
+                    {
+                        if let Err(error) = self.sync() { self.error(error); }
                     }
                 }
                 return;
@@ -6530,6 +6570,7 @@ impl ApplicationHandler<Event> for App {
         }
     }
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Event) {
+        self.recover_webviews();
         match event {
             Event::TouchpadContact(down) => {
                 if let Some(ui) = &self.ui {
@@ -6776,10 +6817,10 @@ impl ApplicationHandler<Event> for App {
                     self.error(error);
                 }
             }
-            Event::DataCleared(kind, ok) => {
-                if let Some(clear) = &mut self.data_clear {
-                    clear.view.take();
-                }
+            Event::DataCleared(kind, hwnd, ok) => {
+                let Some(clear) = &mut self.data_clear else { return; };
+                if !clear.view.as_ref().is_some_and(|(pending, view)| *pending == kind && view.hwnd().0 as isize == hwnd) { return; }
+                clear.view.take();
                 self.report_data_clear(kind, ok);
                 self.clear_next_browsing_data();
             }
@@ -7076,7 +7117,8 @@ impl ApplicationHandler<Event> for App {
             Event::NowPlayingDetails(id, ticket, details) => {
                 self.emit(json!({"type":"nowPlayingDetails","id":id,"ticket":ticket,"mediaDetails":details}));
             }
-            Event::Audio(id, playing) => {
+            Event::Audio(id, hwnd, playing) => {
+                if !self.owns_webview(&id, hwnd) { return; }
                 if playing {
                     self.playing.insert(id.clone());
                 } else {
@@ -7093,7 +7135,13 @@ impl ApplicationHandler<Event> for App {
             }
             Event::SleepTick => self.sleep_pass(),
             Event::StorageWriteError(error) => self.error(format!("保存浏览数据失败：{error}")),
-            Event::SleepDone(id, slept) => self.sleep_done(&id, slept),
+            Event::SleepDone(id, hwnd, slept) => {
+                if self.page_with_handle(&id, hwnd).is_some() {
+                    self.sleep_done(&id, slept);
+                } else {
+                    self.pump_sleep();
+                }
+            }
             Event::DownloadsChanged { persist } => {
                 if persist {
                     self.save_downloads();
@@ -7182,7 +7230,9 @@ impl ApplicationHandler<Event> for App {
                     self.sync_permissions();
                 }
             }
-            Event::Title(id, mut title) => {
+            Event::RecoverWebViews => {} // Wake the loop even when no commands are pending.
+            Event::Title(id, hwnd, mut title) => {
+                if !self.owns_webview(&id, hwnd) { return; }
                 if let Some((end, _)) = title.char_indices().nth(512) {
                     title.truncate(end);
                 }
@@ -7326,7 +7376,8 @@ impl ApplicationHandler<Event> for App {
                     }
                 }
             }
-            Event::Source(id, url, new_document) => {
+            Event::Source(id, hwnd, url, new_document) => {
+                if !self.owns_webview(&id, hwnd) { return; }
                 if self.codex_grant.as_ref().is_some_and(|grant| grant.tab == id && !grant.allows(&id, &url)) {
                     self.stop_codex_share();
                 }
@@ -7436,6 +7487,7 @@ impl ApplicationHandler<Event> for App {
         }
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        self.recover_webviews();
         match event {
             WindowEvent::Focused(true) => {
                 // Let Windows finish activating the window and assigning focus
@@ -7577,7 +7629,12 @@ fn register_page_loading(
     view: &WebView,
     id: String,
     proxy: EventLoopProxy<Event>,
+    renderer: Rc<recovery::Renderer>,
 ) -> windows::core::Result<()> {
+    if let Err(error) = renderer.watch(view) {
+        eprintln!("Rove WebView2 document monitor: {error}");
+    }
+    let starting_renderer = renderer.clone();
     let core = view.webview();
     let hwnd = view.hwnd().0 as isize;
     let pending = Rc::new(Cell::new(None));
@@ -7595,6 +7652,7 @@ fn register_page_loading(
                 let mut canceled = BOOL::default();
                 args.Cancel(&mut canceled)?;
                 if !canceled.as_bool() {
+                    starting_renderer.starting();
                     let mut id = 0;
                     args.NavigationId(&mut id)?;
                     if started.replace(Some(id)) != Some(id) {
@@ -7609,7 +7667,9 @@ fn register_page_loading(
                 let mut id = 0;
                 args.NavigationId(&mut id)?;
                 if content.get() == Some(id) {
-                    emit_content(PageLoad::Content(page_source(&sender)?));
+                    let url = page_source(&sender)?;
+                    renderer.committed(&url);
+                    emit_content(PageLoad::Content(url));
                 }
             }
             Ok(())
@@ -7641,14 +7701,27 @@ fn register_page_events(
     register_accelerators(view, proxy.clone(), shared.find_open.clone(), shared.peek_visible.clone(), shared.downloads_open.clone(), shared.tab_switching.clone(), settings.clone(), Some(fullscreen.clone()))?;
     let mut token = 0;
     let fullscreen_id = id.clone();
-    let fullscreen_hwnd = view.hwnd().0 as isize;
+    let hwnd = view.hwnd().0 as isize;
     let fullscreen_proxy = proxy.clone();
+    let title_id = id.clone();
+    let title_proxy = proxy.clone();
+    let title = webview2_com::DocumentTitleChangedEventHandler::create(Box::new(move |sender, _| {
+        if let Some(sender) = sender {
+            let mut title = PWSTR::null();
+            unsafe { sender.DocumentTitle(&mut title)?; }
+            let _ = title_proxy.send_event(Event::Title(title_id.clone(), hwnd, take_pwstr(title)));
+        }
+        Ok(())
+    }));
+    unsafe {
+        view.webview().add_DocumentTitleChanged(&title, &mut token)?;
+    }
     let fullscreen_changed = ContainsFullScreenElementChangedEventHandler::create(Box::new(move |sender, _| {
         if let Some(sender) = sender {
             let mut entered = BOOL::default();
             unsafe { sender.ContainsFullScreenElement(&mut entered)?; }
             fullscreen.set(entered.as_bool());
-            let _ = fullscreen_proxy.send_event(Event::PageFullscreen(fullscreen_id.clone(), fullscreen_hwnd, entered.as_bool()));
+            let _ = fullscreen_proxy.send_event(Event::PageFullscreen(fullscreen_id.clone(), hwnd, entered.as_bool()));
         }
         Ok(())
     }));
@@ -7836,7 +7909,7 @@ fn register_page_events(
             }
             let url = page_source(&sender)?;
             *nav.current.borrow_mut() = url.clone();
-            let _ = p.send_event(Event::Source(id2.clone(), url, new_document.as_bool()));
+            let _ = p.send_event(Event::Source(id2.clone(), hwnd, url, new_document.as_bool()));
         }
         Ok(())
     }));
@@ -7982,7 +8055,7 @@ fn register_page_events(
     let audio = IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |sender, _| {
         if let Some(sender) = sender {
             if let Ok(playing) = crate::site::is_playing_audio_core(&sender) {
-                let _ = audio_proxy.send_event(Event::Audio(audio_id.clone(), playing));
+                let _ = audio_proxy.send_event(Event::Audio(audio_id.clone(), hwnd, playing));
             }
         }
         Ok(())

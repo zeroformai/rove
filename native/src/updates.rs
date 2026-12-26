@@ -26,7 +26,7 @@ use windows::{
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const COMMIT: Option<&str> = option_env!("ROVE_CANARY_COMMIT");
 const CANARY_RUN: Option<&str> = option_env!("ROVE_CANARY_RUN");
-const UPDATE_FEED: &str = "https://raw.githubusercontent.com/haitang000/RoveBrowser/refs/heads/update-feed/updates.json";
+const UPDATE_FEED: &str = "https://raw.githubusercontent.com/zeroformai/rove/refs/heads/update-feed/updates.json";
 const GITLAB_PROJECT: &str = "https://hub.haitang000.cn/api/v4/projects/2";
 const GITLAB_HOST: &str = "hub.haitang000.cn";
 const JSON_LIMIT: u64 = 1024 * 1024;
@@ -460,11 +460,17 @@ fn package_version(name: &str, kind: PackageKind) -> Option<&str> {
 }
 fn github_asset_url(raw: &str, tag: &str, name: &str) -> Result<String, String> {
     let url = Url::parse(raw).map_err(|_| "发布文件地址无效。")?;
-    let expected = format!("/haitang000/RoveBrowser/releases/download/{tag}/{name}");
-    if !trusted_https(&url) || url.host_str() != Some("github.com") || request_target(&url)? != expected || url.fragment().is_some() {
+    // The shared feed still advertises the original path for older clients.
+    // Validate both paths exactly, then download from the current repository.
+    let expected = format!("/zeroformai/rove/releases/download/{tag}/{name}");
+    let legacy = format!("/haitang000/RoveBrowser/releases/download/{tag}/{name}");
+    let path = request_target(&url)?;
+    if !trusted_https(&url) || url.host_str() != Some("github.com") || url.fragment().is_some()
+        || (path != expected && path != legacy)
+    {
         return Err("发布文件不在该版本的发布页上。".into());
     }
-    Ok(url.to_string())
+    Ok(format!("https://github.com{expected}"))
 }
 fn trusted_https(url: &Url) -> bool {
     url.scheme() == "https" && matches!(url.port(), None | Some(443)) && url.username().is_empty() && url.password().is_none()
@@ -847,6 +853,38 @@ mod tests {
             "assets":[{"name":"Rove-9.9.9-windows-x64-setup.exe","browser_download_url":"https://evil.example/Rove-9.9.9-windows-x64-setup.exe"}]
         }"#;
         assert!(release_from_github(&serde_json::from_str(hostile).unwrap(), PackageKind::Setup).is_err());
+    }
+    #[test]
+    fn preview_upgrade_accepts_both_repository_paths_without_downgrading_stable() {
+        let tag = "v0.2.0-beta1";
+        for kind in [PackageKind::Setup, PackageKind::Portable] {
+            let name = format!("Rove-0.2.0-beta1{}", kind.suffix());
+            let base = format!("https://github.com/zeroformai/rove/releases/download/{tag}");
+            for repo in ["haitang000/RoveBrowser", "zeroformai/rove"] {
+                let source = format!("https://github.com/{repo}/releases/download/{tag}");
+                let feed = serde_json::json!({"preview":[
+                    {"tag_name":"v0.1.6", "assets":[asset("v0.1.6", &format!("Rove-0.1.6{}", kind.suffix()))]},
+                    {"tag_name":tag, "prerelease":true, "assets":[
+                        {"name":name, "browser_download_url":format!("{source}/{name}")},
+                        {"name":"SHA256SUMS.txt", "browser_download_url":format!("{source}/SHA256SUMS.txt")}
+                    ]}
+                ]}).to_string();
+                let release = parse_feed(&feed, Channel::Preview, kind).unwrap();
+                assert_eq!(release.asset_url, format!("{base}/{name}"));
+                assert_eq!(release.checksum_url, Some(format!("{base}/SHA256SUMS.txt")));
+                assert!(matches!(judge(&version("0.1.6"), release.clone()), Outcome::Available(_)));
+                assert!(matches!(judge(&version(tag), release.clone()), Outcome::Current));
+                assert!(matches!(judge(&version("0.2.0"), release), Outcome::Ahead { .. }));
+            }
+            for url in [
+                format!("{base}/{name}?extra=1"),
+                format!("{base}/{name}#extra"),
+                format!("{base}/{name}").replace("/zeroformai/", "/other/"),
+                format!("{base}/{name}").replace("/v0.2.0-beta1/", "/v0.1.6/"),
+            ] {
+                assert!(github_asset_url(&url, tag, &name).is_err());
+            }
+        }
     }
     #[test]
     fn preview_selects_versioned_releases_including_prereleases() {
