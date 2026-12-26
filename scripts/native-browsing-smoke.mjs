@@ -37,7 +37,8 @@ const server = createServer((req, res) => {
   res.end(`<!doctype html><title>Browsing fixture ${index}</title>
     <style>body{background:#164e63;color:white;font:24px system-ui;padding:32px}a{color:white}</style>
     <h1>Browsing fixture ${index}</h1><a id="next" href="/page/${index + 1}">Next article</a>
-    <button id="route">Change route</button><button id="popup">Open popup</button><div style="height:1800px"></div>
+    <button id="route">Change route</button><button id="popup">Open popup</button>
+    <p><span id="url-text">http://${req.headers.host}/selected?q=1#part</span></p><div style="height:1800px"></div>
     <script>window.documentId=${index};window.marker=crypto.randomUUID();
     if(location.pathname === '/page/0'){
       window.unwantedPopup = window.open('/popup-child', '_blank');
@@ -146,6 +147,33 @@ try {
   }
   assert.equal(await web.evaluate(() => window.marker), marker);
   checks.push('20 tab open/close cycles preserve the original page');
+  const popup = await waitFor(() => ui.context().pages().find(page => page.url().endsWith('?popup')), 'menu renderer');
+  popup.setDefaultTimeout(5000);
+  const menu = popup.locator('.page-context-menu');
+  const go = menu.getByRole('menuitem', { name: '转到这个页面', exact: true });
+  const open = menu.getByRole('menuitem', { name: '在新的页面中打开这个链接', exact: true });
+  await web.locator('h1').click({ button: 'right' });
+  await menu.waitFor();
+  assert.equal(await go.count() + await open.count(), 0);
+  await menu.press('Escape');
+  await menu.waitFor({ state: 'hidden' });
+  await web.locator('#next').click({ button: 'right' });
+  await go.waitFor();
+  await open.click();
+  await ui.waitForFunction(({ first, url }) => {
+    const { activeTab, tabs } = window.__browsingState;
+    return activeTab !== first && tabs.some(tab => tab.id === activeTab && tab.url === url);
+  }, { first, url: base + '/page/' + (rounds + 1) });
+  await send({ type: 'close' });
+  await ui.waitForFunction(id => window.__browsingState.activeTab === id, first);
+  assert.equal(await web.evaluate(() => window.marker), marker);
+  await web.locator('#url-text').selectText();
+  await web.locator('#url-text').click({ button: 'right' });
+  await open.waitFor();
+  await go.click();
+  await web.waitForURL(base + '/selected?q=1#part');
+  assert.equal(await ui.evaluate(() => window.__browsingState.activeTab), first);
+  checks.push('link actions open a link in a new tab or a selected URL in place and stay hidden on ordinary text');
   const exited = once(child, 'exit');
   await send({ type: 'window', action: 'close' });
   await bounded(exited, 'graceful shutdown');

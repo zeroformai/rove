@@ -684,6 +684,8 @@ export const english: Readonly<Record<string, string>> = {
   "包含当前网页": "Include current page",
   "文件夹操作": "Folder actions",
   "网页右键菜单": "Page context menu",
+  "转到这个页面": "Go to this page",
+  "在新的页面中打开这个链接": "Open link in new tab",
   "编辑文件夹": "Edit folder",
   "文件夹名称": "Folder name",
   "输入名称": "Enter a name",

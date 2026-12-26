@@ -2079,6 +2079,7 @@ impl App {
         }) {
             request.allow_read_aloud();
         }
+        request.allow_link_actions();
         if self.screenshot_page(request.source).is_some() {
             request.allow_screenshots();
         }
@@ -2110,12 +2111,17 @@ impl App {
         let _ = self.raise_fullscreen_surface(false);
         let mut read_aloud = None;
         let mut screenshot = None;
+        let mut navigation = None;
         if let Some((id, page)) = self.page_menu_page(request.source) {
             let _ = page.view.focus();
             if command == Some(crate::page_menu::READ_ALOUD_SELECTION) {
                 read_aloud = request.take_read_aloud_selection().map(|text| (id.to_owned(), request.source.0 as isize, text));
             } else if let Some(command) = command {
-                if let Some(copy) = request.screenshot_action(command) {
+                // Peek handles navigation without a tab ID. Split panes need the source ID.
+                let tab = self.peek.is_none().then_some(id);
+                if let Some(action) = request.take_link_command(command, tab) {
+                    navigation = Some(action);
+                } else if let Some(copy) = request.screenshot_action(command) {
                     screenshot = Some((request.source, copy));
                 } else {
                     request.select(command);
@@ -2125,6 +2131,9 @@ impl App {
         }
         drop(request);
         self.emit(json!({"type":"pageContextMenu", "pageMenu":null, "ticket":ticket}));
+        if let Some(action) = navigation {
+            self.command(action, None);
+        }
         if let Some((id, hwnd, text)) = read_aloud {
             self.start_read_aloud(id, hwnd, Some(text));
         }

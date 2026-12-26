@@ -1,11 +1,11 @@
-use crate::model::Point;
+use crate::model::{Command, Point};
 use serde::Serialize;
 use std::{cell::RefCell, rc::Rc};
 use webview2_com::{
     take_pwstr, ContextMenuRequestedEventHandler,
     Microsoft::Web::WebView2::Win32::{
         ICoreWebView2ContextMenuItemCollection, ICoreWebView2ContextMenuRequestedEventArgs,
-        ICoreWebView2Deferral, ICoreWebView2_11, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND,
+        ICoreWebView2ContextMenuTarget, ICoreWebView2Deferral, ICoreWebView2_11, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND,
         COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_CHECK_BOX, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_RADIO,
         COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU,
     },
@@ -22,6 +22,8 @@ use wry::{WebView, WebViewExtWindows};
 pub const READ_ALOUD_SELECTION: i32 = i32::MIN;
 const COPY_SCREENSHOT: i32 = i32::MIN + 1;
 const SAVE_SCREENSHOT: i32 = i32::MIN + 2;
+const GO_TO_LINK: i32 = i32::MIN + 3;
+const OPEN_LINK_IN_NEW_TAB: i32 = i32::MIN + 4;
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -43,6 +45,12 @@ pub enum Item {
 }
 
 impl Item {
+    fn command(id: i32, label: &str) -> Self {
+        Self::Command {
+            id, label: label.into(), enabled: true, shortcut: String::new(), checked: None, radio: false,
+        }
+    }
+
     fn allows(&self, id: i32) -> bool {
         match self {
             Self::Command {
@@ -112,20 +120,42 @@ pub struct Request {
     pub source: HWND,
     location: POINT,
     pub items: Vec<Item>,
-    pub selection: Option<String>,
+    selection: Option<String>,
+    link: Option<String>,
     args: ICoreWebView2ContextMenuRequestedEventArgs,
     deferral: ICoreWebView2Deferral,
 }
 
 impl Request {
+    pub fn allow_link_actions(&mut self) {
+        if self.link.is_none() { return; }
+        self.items.splice(0..0, [
+            Item::command(GO_TO_LINK, "转到这个页面"),
+            Item::command(OPEN_LINK_IN_NEW_TAB, "在新的页面中打开这个链接"),
+            Item::Separator,
+        ]);
+    }
+
+    pub fn take_link_command(&mut self, command: i32, id: Option<&str>) -> Option<Command> {
+        if !matches!(command, GO_TO_LINK | OPEN_LINK_IN_NEW_TAB)
+            || !self.items.iter().any(|item| item.allows(command))
+        {
+            return None;
+        }
+        let url = self.link.take()?;
+        Some(if command == GO_TO_LINK {
+            Command::Navigate { id: id.map(str::to_owned), url }
+        } else {
+            Command::New { url }
+        })
+    }
+
     pub fn allow_screenshots(&mut self) {
         self.items.push(Item::Separator);
         self.items.extend([
-            (COPY_SCREENSHOT, "复制网页截图"),
-            (SAVE_SCREENSHOT, "保存网页截图…"),
-        ].map(|(id, label)| Item::Command {
-            id, label: label.into(), enabled: true, shortcut: String::new(), checked: None, radio: false,
-        }));
+            Item::command(COPY_SCREENSHOT, "复制网页截图"),
+            Item::command(SAVE_SCREENSHOT, "保存网页截图…"),
+        ]);
     }
 
     pub fn screenshot_action(&self, command: i32) -> Option<bool> {
@@ -138,14 +168,7 @@ impl Request {
     pub fn allow_read_aloud(&mut self) {
         if self.selection.is_none() { return; }
         self.items.insert(0, Item::Separator);
-        self.items.insert(0, Item::Command {
-            id: READ_ALOUD_SELECTION,
-            label: "朗读所选文本".into(),
-            enabled: true,
-            shortcut: String::new(),
-            checked: None,
-            radio: false,
-        });
+        self.items.insert(0, Item::command(READ_ALOUD_SELECTION, "朗读所选文本"));
     }
 
     pub fn take_read_aloud_selection(&mut self) -> Option<String> {
@@ -191,9 +214,19 @@ impl Drop for Request {
 
 pub type Inbox = Rc<RefCell<Option<Request>>>;
 
-fn selected_text(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> windows::core::Result<Option<String>> {
+fn link_uri(target: &ICoreWebView2ContextMenuTarget) -> windows::core::Result<Option<String>> {
     unsafe {
-        let target = args.ContextMenuTarget()?;
+        let mut linked = BOOL::default();
+        target.HasLinkUri(&mut linked)?;
+        if !linked.as_bool() { return Ok(None); }
+        let mut uri = PWSTR::null();
+        target.LinkUri(&mut uri)?;
+        Ok(Some(take_pwstr(uri)))
+    }
+}
+
+fn selected_text(target: &ICoreWebView2ContextMenuTarget) -> windows::core::Result<Option<String>> {
+    unsafe {
         let mut editable = BOOL::default();
         let mut selected = BOOL::default();
         target.IsEditable(&mut editable)?;
@@ -201,9 +234,7 @@ fn selected_text(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> windows::
         if editable.as_bool() || !selected.as_bool() { return Ok(None); }
         let mut text = PWSTR::null();
         target.SelectionText(&mut text)?;
-        let text = take_pwstr(text);
-        let text: String = text.trim().chars().take(crate::read_aloud::TEXT_LIMIT).collect();
-        Ok((!text.is_empty()).then_some(text))
+        Ok(Some(take_pwstr(text)))
     }
 }
 
@@ -225,12 +256,25 @@ pub fn register(
             }
             let mut location = POINT::default();
             args.Location(&mut location)?;
+            let target = args.ContextMenuTarget().ok();
+            let uri = target.as_ref().and_then(|t| link_uri(t).ok().flatten());
+            let read_aloud = read_aloud_enabled();
+            let text = target.as_ref().filter(|_| read_aloud || uri.is_none())
+                .and_then(|t| selected_text(t).ok().flatten());
+            // A link's visible text can point somewhere other than its actual destination.
+            let link = match uri {
+                Some(uri) => crate::import::web_url(&uri),
+                None => text.as_deref().and_then(crate::model::selected_web_url),
+            };
+            let selection = text.as_deref().map(str::trim).filter(|s| read_aloud && !s.is_empty())
+                .map(|s| s.chars().take(crate::read_aloud::TEXT_LIMIT).collect());
             let deferral = args.GetDeferral()?;
             let request = Request {
                 source,
                 location,
                 items,
-                selection: if read_aloud_enabled() { selected_text(&args).ok().flatten() } else { None },
+                selection,
+                link,
                 args,
                 deferral,
             };

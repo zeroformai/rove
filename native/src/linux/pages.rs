@@ -13,10 +13,12 @@ use std::{
     rc::Rc,
 };
 use webkit2gtk::{
+    ContextMenuAction, ContextMenuExt, ContextMenuItem, ContextMenuItemExt, HitTestResultExt,
     CookieManagerExt, CookiePersistentStorage, FindControllerExt, FindOptions, LoadEvent,
     NavigationPolicyDecision, NavigationPolicyDecisionExt, PermissionRequestExt, PolicyDecisionExt,
     PolicyDecisionType, ResponsePolicyDecision, ResponsePolicyDecisionExt, SettingsExt,
-    URIRequestExt, WebContext, WebContextExt, WebView, WebViewExt, WebsiteDataManager,
+    URIRequestExt, UserContentInjectedFrames, UserContentManagerExt, UserScript, UserScriptInjectionTime,
+    WebContext, WebContextExt, WebView, WebViewExt, WebsiteDataManager,
     WebsiteDataManagerExtManual, WebsiteDataTypes,
 };
 
@@ -88,6 +90,7 @@ pub struct Pages {
     find: Vec<Find>,
     find_target: Option<(String, String)>,
     sidebar_menu: Rc<Cell<bool>>,
+    link_labels: Rc<Cell<(&'static str, &'static str)>>,
 }
 
 impl Pages {
@@ -124,6 +127,7 @@ impl Pages {
             find: Vec::new(),
             find_target: None,
             sidebar_menu: Rc::default(),
+            link_labels: Rc::default(),
         })
     }
 
@@ -132,6 +136,11 @@ impl Pages {
     }
 
     pub fn sync(&mut self, state: &State) {
+        self.link_labels.set(match state.settings.language.as_str() {
+            "en" => ("Go to this page", "Open link in new tab"),
+            "zh-TW" => ("前往這個頁面", "在新分頁中開啟這個連結"),
+            _ => ("转到这个页面", "在新的页面中打开这个链接"),
+        });
         let tabs: HashMap<_, _> = state
             .tabs
             .iter()
@@ -187,6 +196,43 @@ impl Pages {
         self.instance += 1;
         let instance = self.instance;
         let view = WebView::builder().web_context(&self.context).build();
+        let selection = menu_selection(&view);
+        view.connect_context_menu({
+            let labels = self.link_labels.clone();
+            let sender = self.sender.clone();
+            let id = tab.id.clone();
+            move |_, menu, _, target| {
+                let selected = selection.take();
+                let url = match target.link_uri() {
+                    Some(uri) => crate::import::web_url(&uri),
+                    None if target.context_is_selection() && !target.context_is_editable() => selected,
+                    None => None,
+                };
+                let Some(url) = url else { return false };
+                for item in menu.items() {
+                    if matches!(item.stock_action(), ContextMenuAction::OpenLink | ContextMenuAction::OpenLinkInNewWindow) {
+                        menu.remove(&item);
+                    }
+                }
+                let (go, open) = labels.get();
+                for (name, label, new_tab) in [("open-link-in-new-tab", open, true), ("go-to-link", go, false)] {
+                    let action = gio::SimpleAction::new(name, None);
+                    let sender = sender.clone();
+                    let id = id.clone();
+                    let url = url.clone();
+                    action.connect_activate(move |_, _| {
+                        let command = if new_tab {
+                            Command::New { url: url.clone() }
+                        } else {
+                            Command::Navigate { id: Some(id.clone()), url: url.clone() }
+                        };
+                        send(&sender, super::Event::Command(command));
+                    });
+                    menu.prepend(&ContextMenuItem::from_gaction(&action, label, None));
+                }
+                false
+            }
+        });
         let external_document = Rc::new(crate::external_uri::Document::default());
         view.connect_button_press_event({
             let sidebar_menu = self.sidebar_menu.clone();
@@ -623,6 +669,28 @@ fn zoom_for(state: &State, tab: &Tab) -> f64 {
     tab.zoom
         .or_else(|| model::site_key(&tab.url).and_then(|site| state.site_zoom.get(&site).copied()))
         .unwrap_or(state.settings.default_page_zoom)
+}
+
+// WebKitGTK's hit test reports whether text is selected, but omits the text.
+// Capture it in an isolated world immediately before the native context menu.
+fn menu_selection(view: &WebView) -> Rc<Cell<Option<String>>> {
+    let selected = Rc::new(Cell::new(None));
+    let Some(manager) = view.user_content_manager() else { return selected };
+    let slot = selected.clone();
+    manager.connect_script_message_received(Some("menuSelection"), move |_, message| {
+        slot.set(message.js_value().and_then(|value| model::selected_web_url(&value.to_string())));
+    });
+    if manager.register_script_message_handler_in_world("menuSelection", "roveMenu") {
+        manager.add_script(&UserScript::for_world(
+            r#"addEventListener("contextmenu", event => {
+                if (!event.isTrusted) return;
+                const text = event.target.isContentEditable ? "" : String(getSelection() || "").trim();
+                window.webkit.messageHandlers.menuSelection.postMessage(text.length <= 8192 ? text : "");
+            }, true)"#,
+            UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start, "roveMenu", &[], &[],
+        ));
+    }
+    selected
 }
 
 fn allowed_navigation(url: &str) -> bool {

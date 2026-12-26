@@ -792,6 +792,26 @@ pub fn is_web(url: &str) -> bool {
         .is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.host_str().is_some())
 }
 
+/// Recognize a single selected address without treating ordinary text as a search.
+pub fn selected_web_url(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.len() > 8192 || text.contains(char::is_whitespace) || text.contains(char::is_control) {
+        return None;
+    }
+    if text.contains("://") {
+        return crate::import::web_url(text);
+    }
+    let host = text.split(['/', '?', '#', ':']).next()?;
+    let domain = host.rsplit_once('.').is_some_and(|(name, suffix)| {
+        name.split('.').all(|part| !part.is_empty() && part.chars().all(|c| c.is_alphanumeric() || c == '-'))
+            && suffix.chars().count() >= 2 && suffix.chars().all(char::is_alphabetic)
+    });
+    if !domain && host != "localhost" && host.parse::<std::net::Ipv4Addr>().is_err() {
+        return None;
+    }
+    crate::import::web_url(&format!("https://{text}"))
+}
+
 pub(crate) fn local_file(input: &str) -> Option<url::Url> {
     if !input.get(..5).is_some_and(|prefix| prefix.eq_ignore_ascii_case("file:")) {
         return None;
@@ -1787,6 +1807,19 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selected_addresses_exclude_searches_and_non_web_links() {
+        assert_eq!(selected_web_url(" example.com/path?q=1#part ").as_deref(), Some("https://example.com/path?q=1#part"));
+        assert_eq!(selected_web_url("HTTP://localhost:8080").as_deref(), Some("http://localhost:8080/"));
+        for text in [
+            "some text", "example.com other.org", "https://example.com/ and more",
+            "javascript:alert(1)", "file:///tmp/page.html", "hello@example.com",
+            "https://name:pass@example.com", "1.23", "not..valid",
+        ] {
+            assert_eq!(selected_web_url(text), None, "{text}");
+        }
+    }
+
     #[test]
     fn restrict_schemes() {
         for u in [
