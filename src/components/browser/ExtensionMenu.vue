@@ -8,7 +8,6 @@ import ContextMenuSurface from "./ContextMenuSurface.vue";
 
 const b = useBrowser();
 const selected = ref<ExtensionItem>();
-const bubble = ref<HTMLElement>();
 const panel = ref<HTMLElement>();
 const content = ref<HTMLElement>();
 const contextSurface = ref<InstanceType<typeof ContextMenuSurface>>();
@@ -22,42 +21,38 @@ const entering = ref(false);
 const revealingPage = ref(false);
 let pagePresented = false;
 let pageAnimation: Animation | undefined;
-const panelRadius = 20;
 const position = computed(() => {
   const trigger = anchor.value;
   const margin = 10;
   const pageSize = b.extensionView?.size;
   const showingPage = selected.value && b.extensionView?.phase === "ready";
-  const panelWidth = showingPage ? Math.max(176, (pageSize?.[0] ?? 458) + 2) : 344;
-  const panelHeight = showingPage ? Math.max((pageSize?.[1] ?? 470) + 50, 86) : 144;
+  const panelWidth = showingPage ? Math.max(176, pageSize?.[0] ?? 458) : 344;
+  const panelHeight = showingPage ? Math.max((pageSize?.[1] ?? 470) + 42, 86) : 144;
   const width = Math.max(0, Math.min(panelWidth, viewport.value.width - margin * 2));
-  const top = Math.max(32, Math.min((trigger?.y ?? 24) + (trigger?.height ?? 0) + 8, viewport.value.height / 3));
-  const triggerCenter = trigger ? trigger.x + trigger.width / 2 : width / 2;
-  const left = Math.max(margin, Math.min(triggerCenter - width + 30, viewport.value.width - width - margin));
-  const tip = Math.max(22, Math.min(triggerCenter - left, width - 22));
+  const top = Math.max(32, Math.min((trigger?.y ?? 24) + (trigger?.height ?? 0) + 4, viewport.value.height / 3));
+  const right = trigger ? trigger.x + trigger.width : viewport.value.width - margin;
+  const left = Math.max(margin, Math.min(right, viewport.value.width - margin) - width);
   return {
     width: width + "px",
     left: left + "px",
     top: top + "px",
     height: selected.value ? panelHeight + "px" : undefined,
     maxHeight: Math.max(0, viewport.value.height - top - margin) + "px",
-    "--bubble-tip": tip + "px",
-    "--extension-bubble-radius": panelRadius + "px",
   };
 });
 
 function bounds() {
-  const card = bubble.value;
   const shell = panel.value;
   const slot = content.value;
-  if (!card || !shell || !slot || !slot.clientWidth || !slot.clientHeight) return;
-  // A CSS transform only moves the painted bubble. The child WebView uses its layout bounds.
+  if (!shell || !slot || !slot.clientWidth || !slot.clientHeight) return;
+  // Match the native child WebView's bottom corners to the menu.
+  const radius = parseFloat(getComputedStyle(shell).borderBottomLeftRadius);
   return {
-    x: card.offsetLeft + shell.clientLeft + slot.offsetLeft,
-    y: card.offsetTop + shell.clientTop + slot.offsetTop + slot.clientTop,
+    x: shell.offsetLeft + slot.offsetLeft,
+    y: shell.offsetTop + slot.offsetTop,
     width: slot.clientWidth,
     height: slot.clientHeight,
-    corners: [0, 0, panelRadius - 1, panelRadius - 1],
+    corners: [0, 0, radius, radius],
   };
 }
 
@@ -90,7 +85,7 @@ function finishEnter() {
 }
 
 function animatePage() {
-  const card = bubble.value;
+  const card = panel.value;
   if (!openMenu.value || entering.value || pagePresented || b.extensionView?.phase !== "ready" || !card) return;
   pagePresented = true;
   if (b.settings.reduceMotion || !b.animationOn("extensionPage") || reducedMotion.matches) {
@@ -98,8 +93,8 @@ function animatePage() {
     return;
   }
   const animation = card.animate(
-    [{ transform: "translateY(-3px) scale(.97)" }, { transform: "none" }],
-    { duration: 180, easing: "cubic-bezier(.16, 1.6, .3, 1)" },
+    [{ opacity: .8 }, { opacity: 1 }],
+    { duration: 100, easing: "ease-out" },
   );
   revealingPage.value = true;
   pageAnimation = animation;
@@ -259,11 +254,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Transition name="bubble" :css="b.animationOn('extensions')" @before-enter="entering = true" @after-enter="finishEnter" @before-leave="beginLeave">
+  <Transition name="toolbar-menu" :css="b.animationOn('extensions')" @before-enter="entering = true" @after-enter="finishEnter" @before-leave="beginLeave">
   <div v-if="openMenu" class="extension-menu-layer" @click.self="context ? closeContext(true) : close()"
     @contextmenu.self.prevent="closeContext(true)" @keydown.esc.stop.prevent="context ? closeContext(true) : close()">
-    <div ref="bubble" class="extension-menu-bubble anchored-bubble bubble-below bubble-surface" :style="position" @pointerdown="closeContext()">
-    <section ref="panel" class="extension-menu-panel"
+    <section ref="panel" class="extension-menu-panel toolbar-menu" :style="position" @pointerdown="closeContext()"
       role="dialog" :aria-label="selected?.name ?? b.t('扩展')" tabindex="-1">
       <header class="extension-menu-header">
         <button v-if="selected && !anchor?.extensionId" type="button" class="icon-button" :aria-label="b.t('返回')" @click="back">
@@ -310,7 +304,6 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
-    </div>
     <ContextMenuSurface v-if="context && contextItem" ref="contextSurface" class="extension-item-context"
       :anchor="context.anchor" role="menu" :aria-label="contextItem.name" tabindex="-1" @keydown="contextKey"
       @contextmenu.prevent>
@@ -335,25 +328,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .extension-menu-layer { position: fixed; inset: 0; z-index: 85; }
-.extension-menu-layer.bubble-leave-active { z-index: 0; }
-.extension-menu-bubble {
+.extension-menu-layer.toolbar-menu-leave-active { z-index: 0; pointer-events: none; }
+.extension-menu-panel {
   position: absolute;
   display: flex;
-  border-radius: var(--extension-bubble-radius);
-}
-.extension-menu-panel {
-  position: relative;
-  display: flex;
-  flex: 1;
-  min-width: 0;
   flex-direction: column;
-  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--panel-edge);
-  border-radius: inherit;
   color: var(--ink);
-  outline: none;
 }
+.extension-menu-panel:focus { outline: none; }
 .extension-menu-header {
   display: flex;
   flex: none;
@@ -396,7 +379,6 @@ onBeforeUnmount(() => {
   min-height: 64px;
   gap: 4px;
   padding: 6px;
-  border: 1px solid var(--panel-edge);
   border-radius: 8px;
   background: color-mix(in srgb, var(--ink) 4%, var(--panel));
 }
@@ -409,7 +391,6 @@ onBeforeUnmount(() => {
   flex: 1;
   place-items: center;
   min-height: 0;
-  border-top: 1px solid var(--panel-edge);
   overflow: auto;
 }
 .extension-menu-list p, .extension-menu-content p { margin: 12px; color: var(--quiet); font-size: 13px; overflow-wrap: anywhere; }

@@ -240,13 +240,20 @@ kbd {
   flex-shrink: 0;
   display: flex;
   align-items: center;
+  gap: 5px;
   padding-left: 12px;
   user-select: none;
 }
 .sidebar .titlebar-identity {
   height: calc(32px - var(--card-inset));
+  padding: 0;
+}
+.titlebar-identity .browser-menu-trigger {
+  width: auto;
+  gap: 5px;
   padding: 0 6px;
 }
+.titlebar-identity .browser-menu-trigger:has(.downloads-badge) { padding-right: 16px; }
 .browser-toolbar,
 .pane-header {
   container: toolbar / inline-size;
@@ -281,11 +288,22 @@ kbd {
   align-items: center;
 }
 .toolbar-actions:empty { display: none; }
+.toolbar-menu {
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px var(--panel-shadow), 0 2px 5px var(--shadow);
+}
+.titlebar-identity, .browser-menu-trigger { color: var(--tertiary); }
+.app-logo {
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  mask: url("../assets/rove.svg") center / contain no-repeat;
+}
 .app-name {
   font-size: 12px;
   font-weight: 500;
   letter-spacing: -0.3px;
-  color: var(--quiet);
 }
 .titlebar-actions {
   display: flex;
@@ -368,8 +386,9 @@ kbd {
   position: absolute;
   z-index: 2;
   top: calc(var(--card-inset) + 1px);
-  left: calc(var(--sidebar-edge) + 30px);
-  width: calc(var(--sidebar-width) - var(--sidebar-edge) - 38px);
+  /* Leave both 26px sidebar controls clear of the pinned extensions. */
+  left: calc(var(--sidebar-edge) + 52px);
+  width: calc(var(--sidebar-width) - var(--sidebar-edge) - 52px - 8px);
   pointer-events: none;
   user-select: none;
 }
@@ -392,11 +411,11 @@ kbd {
   padding: 0;
 }
 .split-with-pinned-extensions:not(.collapsed) .split-window-chrome {
-  --split-caption-button: clamp(22px, calc((var(--sidebar-width) - 120px) / 3), 28px);
+  --split-caption-button: clamp(20px, calc((var(--sidebar-width) - 132px) / 3), 28px);
 }
 .split-shell .pinned-extensions {
   margin-top: 0;
-  padding-inline: 0 4px;
+  padding-inline: 0 2px;
   min-width: 0;
 }
 .split-window-chrome .pinned-extension {

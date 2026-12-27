@@ -28,12 +28,11 @@ const codexAccess = computed(() => codexSiteAccess(b.settings.codexAccess, b.act
 const position = computed(() => {
   const anchor = b.browserMenuAnchor;
   const width = Math.min(b.nativePopup && !props.dropTargetsOnly ? 280 : 256, viewport.value.width - 24);
-  const left = b.settings.sidebarRight ? viewport.value.width - width - 12 : 12;
-  const bottom = Math.max(24, viewport.value.height - (anchor?.y ?? viewport.value.height - 42) + 10);
+  const left = props.dropTargetsOnly ? (anchor?.x ?? 8) : Math.max(8, Math.min(anchor?.x ?? 8, viewport.value.width - width - 8));
+  const top = anchor ? anchor.y + anchor.height + 4 : 36;
   return {
-    left: `${left}px`, bottom: `${bottom}px`, width: `${width}px`,
-    "--menu-max-height": `${Math.max(0, viewport.value.height - bottom - 16)}px`,
-    "--bubble-tip": `${Math.max(16, (anchor ? anchor.x + anchor.width / 2 : 26) - left)}px`,
+    left: `${left}px`, top: `${top}px`, width: `${width}px`,
+    "--menu-max-height": `${Math.max(0, viewport.value.height - top - 16)}px`,
   };
 });
 function resize() { viewport.value = { width: innerWidth, height: innerHeight }; }
@@ -112,9 +111,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Transition name="bubble" :css="b.animationOn('browserMenu')">
+  <Transition name="toolbar-menu" :css="b.animationOn('browserMenu')">
     <div v-if="open" class="browser-menu-layer" :class="{ 'browser-menu-drop-layer': dropTargetsOnly }">
-      <section ref="panel" :id="dropTargetsOnly ? 'browser-menu-drop-targets' : 'browser-menu'" class="browser-menu anchored-bubble bubble-surface" role="menu"
+      <section ref="panel" :id="dropTargetsOnly ? 'browser-menu-drop-targets' : 'browser-menu'" class="browser-menu toolbar-menu" role="menu"
         :aria-label="b.t('浏览器菜单')" :style="position" @keydown="key" @wheel.stop>
         <div class="browser-menu-scroll">
           <template v-if="!dropTargetsOnly">
@@ -209,23 +208,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
-.browser-menu-trigger { position: relative; }
-.browser-menu-trigger.active { background: var(--selected); }
 .browser-menu-layer {
   position: fixed;
   inset: 0;
   z-index: 130;
   pointer-events: none;
 }
-html[data-popup="true"] .browser-menu-layer:not(.bubble-leave-active) { pointer-events: auto; }
+html[data-popup="true"] .browser-menu-layer:not(.toolbar-menu-leave-active) { pointer-events: auto; }
 .browser-menu {
   position: absolute;
-  padding: 0;
   pointer-events: auto;
   user-select: none;
 }
 .browser-menu-drop-layer .browser-menu { max-width: calc(var(--sidebar-width) - 24px); }
-.bubble-leave-active .browser-menu { pointer-events: none; }
+.toolbar-menu-leave-active .browser-menu { pointer-events: none; }
 .browser-menu-scroll {
   max-height: var(--menu-max-height);
   overflow: auto;

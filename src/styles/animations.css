@@ -1,4 +1,7 @@
 /* Shared motion for anchored menus and panels. */
+.toolbar-menu-enter-active, .toolbar-menu-leave-active { transition: opacity var(--motion-quick) ease-out; }
+.toolbar-menu-enter-from, .toolbar-menu-leave-to { opacity: 0; }
+
 .bubble-enter-active { transition: opacity 260ms ease; }
 .bubble-leave-active { transition: opacity 180ms ease; pointer-events: none; }
 .bubble-enter-active .bubble-surface { transition: transform 260ms cubic-bezier(.16, 1.6, .3, 1); }
@@ -114,18 +117,18 @@ html[data-reduce-motion="true"] :is(.bubble-enter-active, .bubble-leave-active) 
   transition: background var(--motion-quick) var(--ease-out);
 }
 .browser-menu .space-menu-item:active:enabled,
-.workspace-switcher > .icon-button:active {
+.sidebar-action:active {
   background: var(--pressed);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion="true"]) :is(.workspace-switcher > .icon-button, .space-menu-item),
+  :root:not([data-reduce-motion="true"]) :is(.sidebar-action, .space-menu-item),
   :root:not([data-reduce-motion="true"]) .tab-surface {
     transition:
       background var(--motion-quick) var(--ease-out),
       scale var(--motion-selection) var(--ease-out);
   }
   /* Scale the surface so hit testing and drag measurements use the full row. */
-  :root:not([data-reduce-motion="true"]) :is(.workspace-switcher > .icon-button, .space-menu-item):active,
+  :root:not([data-reduce-motion="true"]) :is(.sidebar-action, .space-menu-item):active,
   :root:not([data-reduce-motion="true"]) .tab-row:active:not(.tab-drag-source, :has(button:active)) > .tab-surface {
     scale: 0.97;
     transition-duration: var(--motion-quick);
@@ -517,7 +520,7 @@ body > .tab-drag-folder { padding: 0 3px; }
 :root[data-animations-off~="reader"][data-animations-off~="readerStyle"] .reader-controls { transition: none !important; }
 
 /* Button press and hover may share a transition list. */
-:root[data-animations-off~="press"] :is(.workspace-switcher > .icon-button, .space-menu-item, .tab-surface) {
+:root[data-animations-off~="press"] :is(.sidebar-action, .space-menu-item, .tab-surface) {
   scale: none !important;
 }
 :root[data-animations-off~="press"] :is(.now-playing-action, .download-action, .quit-actions button,
@@ -527,10 +530,10 @@ body > .tab-drag-folder { padding: 0 3px; }
 :root[data-animations-off~="hover"] .look-swatch:hover {
   transform: none !important;
 }
-:root[data-animations-off~="hover"] :is(.tab-surface, .workspace-switcher > .icon-button, .space-menu-item) {
+:root[data-animations-off~="hover"] :is(.tab-surface, .sidebar-action, .space-menu-item) {
   transition-property: scale !important;
 }
-:root[data-animations-off~="hover"] :is(.favorites button, .icon-button:not(.workspace-switcher > *), .address-field, .look-swatch,
+:root[data-animations-off~="hover"] :is(.favorites button, .icon-button:not(.sidebar-action), .address-field, .look-swatch,
   .look-disclosure, .look-reset, .wheel-knob, .color-chip, .direction-dial, .space-theme-button, .download-row,
   .nt-widget-empty, .nt-widget-empty > span, .onboarding-primary, .onboarding-choice) {
   transition: none !important;

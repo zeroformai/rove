@@ -10,6 +10,7 @@ import UpdateNotice from "./UpdateNotice.vue";
 import TabMenu from "./TabMenu.vue";
 import PinFolderMenu from "./PinFolderMenu.vue";
 import SpaceDeck from "./SpaceDeck.vue";
+import BrowserMenuTrigger from "./BrowserMenuTrigger.vue";
 import WorkspaceSwitcher from "./WorkspaceSwitcher.vue";
 import SpaceCreatePage from "./SpaceCreatePage.vue";
 import SpaceEditor from "./SpaceEditor.vue";
@@ -132,16 +133,13 @@ function showMenu(e: MouseEvent, tab: Tab) {
 <template>
   <aside ref="sidebar" class="sidebar" :data-sidebar-density="b.settings.sidebarDensity" :aria-label="b.t('浏览器侧栏')" @wheel="wheel"
     @pointerdown="tabDrag.press" @lostpointercapture="tabDrag.captureLost">
-    <template v-if="b.splitPartner">
-      <div class="split-sidebar-top" data-window-drag data-chrome-motion="sidebar-toolbar">
-        <button class="icon-button" :aria-label="b.t('收起侧栏')" :title="b.shortcutTitle(b.t('收起侧栏'), 'sidebar')"
-          data-window-control @click="b.send({ type: 'sidebar' })">
-          <Icon name="sidebar" :size="14" />
-        </button>
-      </div>
-    </template>
-    <div v-else class="titlebar-identity" data-window-drag data-chrome-motion="app-name">
-      <span class="app-name">Rove</span>
+    <div :class="b.splitPartner ? 'split-sidebar-top' : 'titlebar-identity'" data-window-drag
+      :data-chrome-motion="b.splitPartner ? 'sidebar-toolbar' : 'app-name'">
+      <BrowserMenuTrigger />
+      <button v-if="b.splitPartner" class="icon-button" :aria-label="b.t('收起侧栏')" :title="b.shortcutTitle(b.t('收起侧栏'), 'sidebar')"
+        data-window-control @click="b.send({ type: 'sidebar' })">
+        <Icon name="sidebar" :size="14" />
+      </button>
     </div>
     <div class="sidebar-pages">
       <div ref="pageTrack" class="sidebar-page-track" :style="{ transform: b.spaceFormOpen ? `translateX(calc(-100% + ${editorPull}px))` : undefined }">

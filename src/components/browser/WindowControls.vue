@@ -187,7 +187,10 @@ onBeforeUnmount(() => {
 <template>
   <header ref="header" class="window-chrome" :class="split ? 'split-window-chrome' : 'titlebar'"
     :data-window-drag="split ? undefined : ''">
-    <div v-if="b.onboardingOpen" class="titlebar-identity"><span class="app-name">Rove</span></div>
+    <div v-if="b.onboardingOpen" class="titlebar-identity">
+      <span class="app-logo" aria-hidden="true" />
+      <span class="app-name">Rove</span>
+    </div>
     <PageToolbar v-if="!split && !b.onboardingOpen" data-chrome-motion="titlebar" />
     <div class="titlebar-actions">
       <PinnedExtensions v-if="!split || !b.state.sidebarCollapsed" />

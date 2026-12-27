@@ -607,7 +607,7 @@ test("titlebar hit regions follow sidebar resizing even when toolbar controls ke
     expect((await page.locator('.browser-navigation').boundingBox())!.width).toBe(original.width);
     await expect.poll(() => page.evaluate(() => {
       const regions = window.__windowTest.chrome!.dragRegions;
-      return [...document.querySelectorAll('.browser-navigation, .address-field, .window-controls')].every(element => {
+      return [...document.querySelectorAll('.browser-menu-trigger, .browser-navigation, .address-field, .window-controls')].every(element => {
         const control = element.getBoundingClientRect();
         return regions.every(region => region.x >= control.right || region.x + region.width <= control.left
           || region.y >= control.bottom || region.y + region.height <= control.top);
@@ -687,7 +687,9 @@ test("navigation and web content share one rounded page frame even for a saved b
   expect(await page.evaluate(() => window.__windowTest.layout!.primary)).toMatchObject({
     ...slot, corners: [0, 0, 7, 7],
   });
-  expect(name.x).toBe(10);
+  const logo = (await page.locator('.titlebar-identity .browser-menu-trigger .app-logo').boundingBox())!;
+  expect(logo.x).toBe(10);
+  expect(name.x).toBeGreaterThan(logo.x + logo.width);
   expect(sidebar).toMatchObject({ x: 0, y: 4, width: 240, height: 816 });
   const heading = (await page.locator('.sidebar-header .space-name').boundingBox())!;
   const favorites = (await page.locator('.favorites').boundingBox())!;
@@ -823,7 +825,9 @@ test("pinned extensions share the split sidebar row without reducing pane height
   }), state.extensionPins);
   await expect(page.locator(".split-window-chrome .pinned-extension")).toHaveCount(4);
   const row = (await page.locator(".titlebar-actions").boundingBox())!;
-  const toggle = (await page.locator(".split-sidebar-top button").boundingBox())!;
+  const toggle = (await page.locator(".split-sidebar-top > button[aria-label='收起侧栏']").boundingBox())!;
+  const menu = (await page.locator(".split-sidebar-top .browser-menu-trigger").boundingBox())!;
+  expect(menu.x + menu.width).toBeLessThanOrEqual(toggle.x);
   expect(row.x).toBeGreaterThanOrEqual(toggle.x + toggle.width);
   expect(row.x + row.width).toBeLessThan(before!.x);
   expect(await page.locator(".titlebar-actions button").evaluateAll(buttons => buttons.every(button => {

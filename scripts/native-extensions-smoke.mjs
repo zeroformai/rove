@@ -203,6 +203,15 @@ try {
   }
 
   await openExtensionPanel();
+  const trigger = await ui.locator(".extension-menu-trigger").boundingBox();
+  const panel = await extensionPanel().boundingBox();
+  assert.ok(panel.y >= trigger.y + trigger.height);
+  assert.ok(Math.abs(panel.x + panel.width - trigger.x - trigger.width) < 1);
+  await expect(extensionPanel()).toHaveCSS("border-radius", "10px");
+  await expect(extensionPanel()).toHaveCSS("border-width", "0px");
+  await expect(extensionPanel()).toHaveCSS("outline-style", "none");
+  await expect(extensionTile()).toHaveCSS("border-width", "0px");
+  assert.equal(await extensionPanel().evaluate(el => getComputedStyle(el, "::after").content), "none");
   await openExtensionContext();
   await expect(extensionContext().getByRole("menuitem", { name: "固定到工具栏" })).toBeFocused();
   await popup.keyboard.press("ArrowDown");

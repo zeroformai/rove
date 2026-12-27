@@ -15,9 +15,16 @@ test.beforeEach(async ({ page }) => {
 
 test("the footer keeps the tab overview separate and the browser menu supports keyboard and outside dismissal", async ({ page }) => {
   const trigger = browserMenuTrigger(page);
-  await expect(page.locator(".workspace-switcher").getByRole("button")).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "全部标签页" })).toBeVisible();
+  const footer = page.locator(".workspace-switcher");
+  await expect(footer.getByRole("button")).toHaveCount(1);
+  await expect(footer.getByRole("button", { name: "全部标签页" })).toBeVisible();
+  const name = trigger.locator(".app-name");
+  await expect(name).toHaveText("Rove");
+  const logo = trigger.locator(".app-logo");
+  await expect(logo).toHaveCSS("mask-image", /rove\.svg|data:image\/svg\+xml/);
+  await expect(logo).toHaveCSS("background-color", await name.evaluate(el => getComputedStyle(el).color));
   const menu = await openBrowserMenu(page);
+  await expect(logo).toHaveCSS("background-color", await name.evaluate(el => getComputedStyle(el).color));
   await expect(menu.getByRole("group", { name: "新建" }).getByRole("menuitem")).toHaveCount(3);
   await expect(menu.getByRole("menuitem", { name: "下载", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "设置", exact: true })).toBeVisible();
@@ -42,20 +49,20 @@ test("the footer keeps the tab overview separate and the browser menu supports k
   await expect(menu).toHaveCount(0);
 });
 
-test("the browser menu uses the download bubble curve and honors reduced motion", async ({ page }) => {
-  const openingMotion = await page.evaluate(async () => {
-    document.querySelector<HTMLButtonElement>(".browser-menu-trigger")!.click();
-    await Promise.resolve();
-    const menu = document.querySelector(".browser-menu")!;
-    const style = getComputedStyle(menu);
-    return { timing: style.transitionTimingFunction, duration: style.transitionDuration };
-  });
-  expect(openingMotion).toEqual({ timing: "cubic-bezier(0.16, 1.6, 0.3, 1)", duration: "0.26s" });
+test("the Rove menu opens below the title as a borderless rounded rectangle", async ({ page }) => {
+  const trigger = browserMenuTrigger(page);
+  const menu = await openBrowserMenu(page);
+  const anchor = (await trigger.boundingBox())!;
+  const box = (await menu.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+  expect(box.x).toBeLessThan(anchor.x + anchor.width);
+  await expect(menu).toHaveCSS("border-radius", "10px");
+  await expect(menu).toHaveCSS("border-width", "0px");
+  expect(await menu.evaluate(element => getComputedStyle(element, "::after").content)).toBe("none");
   await page.keyboard.press("Escape");
-  const menu = page.getByRole("menu", { name: "浏览器菜单", exact: true });
   await expect(menu).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openBrowserMenu(page);
+  await trigger.press("ArrowDown");
   await expect(menu).toHaveCSS("transform", "none");
 });
 

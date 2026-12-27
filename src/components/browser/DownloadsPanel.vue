@@ -21,10 +21,10 @@ const position = computed(() => {
   const width = Math.min(380, viewport.value.width - 24);
   const anchor = b.browserMenuAnchor;
   const left = b.settings.sidebarRight ? viewport.value.width - width - 12 : 12;
-  const bottom = Math.max(24, viewport.value.height - (anchor?.y ?? viewport.value.height - 42) + 10);
+  const top = anchor ? anchor.y + anchor.height + 10 : 42;
   return {
-    left: `${left}px`, width: `${width}px`, bottom: `${bottom}px`,
-    maxHeight: `${Math.max(100, Math.min(520, viewport.value.height - bottom - 40))}px`,
+    left: `${left}px`, width: `${width}px`, top: `${top}px`,
+    maxHeight: `${Math.max(100, Math.min(520, viewport.value.height - top - 40))}px`,
     "--bubble-tip": `${Math.max(16, Math.min(width - 24, (anchor ? anchor.x + anchor.width / 2 : 28) - left))}px`,
   };
 });
@@ -77,7 +77,7 @@ watch(() => b.downloadsOpen, async (open) => {
   <Transition name="bubble" :css="b.animationOn('downloads')">
     <div v-if="b.downloadsOpen" class="downloads-layer" @pointerdown.self="close">
       <section
-        id="downloads-panel" ref="panel" class="downloads-panel anchored-bubble bubble-surface" :style="position"
+        id="downloads-panel" ref="panel" class="downloads-panel anchored-bubble bubble-below bubble-surface" :style="position"
         role="dialog" :aria-label="b.t('下载')" tabindex="-1"
         @wheel.stop @keydown.esc.stop.prevent="close"
         @pointerdown="panelPointerDown"

@@ -213,7 +213,7 @@ test("Clear keeps the unfinished row and removes the rest", async ({ page }) => 
 
 test("outside clicks close the panel across the page, sidebar and title bar", async ({ page }) => {
   const panel = page.getByRole("dialog", { name: "下载" });
-  for (const point of [{ x: 900, y: 400 }, { x: 100, y: 100 }, { x: 600, y: 12 }]) {
+  for (const point of [{ x: 900, y: 400 }, { x: 100, y: 700 }, { x: 600, y: 12 }]) {
     await chooseBrowserMenuItem(page, "下载");
     await expect(panel).toBeVisible();
     await panel.getByRole("heading", { name: "下载" }).click();
@@ -267,7 +267,7 @@ test("long names wrap, history scrolls and the bubble stays anchored on resize",
     const anchor = document.querySelector(".browser-menu-trigger")!.getBoundingClientRect();
     const box = element.getBoundingClientRect();
     const tip = parseFloat(getComputedStyle(element).getPropertyValue("--bubble-tip"));
-    return Math.abs(box.x + tip - anchor.x - anchor.width / 2) < 1 && Math.abs(box.bottom + 10 - anchor.y) < 1;
+    return Math.abs(box.x + tip - anchor.x - anchor.width / 2) < 1 && Math.abs(box.top - 10 - anchor.bottom) < 1;
   })).toBe(true);
 });
 
