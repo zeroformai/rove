@@ -4,7 +4,7 @@
       "tag_name": "v0.2.0-beta3",
       "draft": false,
       "prerelease": true,
-      "body": "# Rove 0.2.0-beta3\n\n这是 Rove 0.2.0 的第三个预发布版。点击侧边栏左下角的「资料库」，就能在同一处查找标签页、媒体、下载、扩展和历史记录，也可以并排整理多个工作区。\n\n## 资料库与工作区\n\n- 在「工作区」中拖动卡片底部的移动按钮即可调整工作区顺序。网页标签可以跨工作区拖动，拖到分隔线上方即可固定，拖到下方即可取消固定。分屏组合可以一起移动。\n- 下载支持按文件类型和下载时间组合筛选。展开或收起筛选分组时，已选条件会保留。点击「完成」后可以继续用关键词缩小范围。\n- 侧边栏底部增加工作区指示器。打开资料库时，网页和窗口控制按钮随侧边栏一起移动。\n\n## 地址栏与菜单\n\n- 点击左上角的 Rove 标志或文字即可打开浏览器菜单。浏览器、扩展和下载菜单统一使用无描边的圆角矩形。\n- 地址输入框在工具栏原位展开，搜索建议显示在下方。侧边栏会隐藏空的标签分区，拖动标签时仍可放入空分区。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」选择 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta3-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta3-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta3-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\n",
+      "body": "# Rove 0.2.0-beta3\n\n这是 Rove 0.2.0 的第三个预发布版。点击侧边栏左下角的「资料库」，就能在同一处查找标签页、媒体、下载、扩展和历史记录，也可以并排整理多个工作区。\n\n## 资料库与工作区\n\n- 在「工作区」中拖动卡片底部的移动按钮即可调整工作区顺序。网页标签可以跨工作区拖动，拖到分隔线上方即可固定，拖到下方即可取消固定。分屏组合可以一起移动。\n- 下载支持按文件类型和下载时间组合筛选。展开或收起筛选分组时，已选条件会保留。点击「完成」后可以继续用关键词缩小范围。\n- 侧边栏底部增加工作区指示器。打开资料库时，网页和窗口控制按钮随侧边栏一起移动。\n\n## 地址栏与菜单\n\n- 点击左上角的 Rove 标志或文字即可打开浏览器菜单。浏览器、扩展和下载菜单统一使用无描边的圆角矩形。\n- 地址输入框在工具栏原位展开，搜索建议显示在下方。侧边栏会隐藏空的标签分区，拖动标签时仍可放入空分区。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」选择 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta3-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta3-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta3-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\n\n\n",
       "assets": [
         {
           "name": "Rove-0.2.0-beta3-linux-x64.tar.gz",
@@ -19,12 +19,14 @@
         {
           "name": "Rove-0.2.0-beta3-windows-x64-setup.exe",
           "digest": "sha256:bcbca8f91472840d78c5a7ae28048b9820a7610bec14aff5335c60741bae1bcc",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta3/Rove-0.2.0-beta3-windows-x64-setup.exe"
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta3/Rove-0.2.0-beta3-windows-x64-setup.exe",
+          "drive_url": "https://drive.google.com/open?id=1YI3VcxX6hm4Ty_m58dsTBko2Ok5Eskld"
         },
         {
           "name": "Rove-0.2.0-beta3-windows-x64.zip",
           "digest": "sha256:a3444e72bfc18dba184d5f3676a84156fc033f3dc360600a52cc43b200304306",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta3/Rove-0.2.0-beta3-windows-x64.zip"
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta3/Rove-0.2.0-beta3-windows-x64.zip",
+          "drive_url": "https://drive.google.com/open?id=13Y0o8lk_pB4QzfBsYDWmuQKcO3hTDt2m"
         },
         {
           "name": "SHA256SUMS.txt",
