@@ -4,7 +4,7 @@
       "tag_name": "v0.2.0-beta2",
       "draft": false,
       "prerelease": true,
-      "body": "# Rove 0.2.0-beta2\n\n这是 Rove 0.2.0 的第二个预发布版。Windows 用户现在可以重新拖动窗口边缘和四角来调整大小。这个版本也更新了网页工具栏和空间图标选择器。\n\n## Windows 窗口\n\n- 修复了拖动窗口边缘时无法调整大小的问题（[#50](https://github.com/zeroformai/rove/issues/50)）。窗口最大化或全屏时会停用边缘缩放，还原后自动恢复。\n- 最小化、最大化和关闭按钮的悬停与按压动画现在与工具栏一致，并遵循减少动态效果的设置。\n\n## 工具栏与空间\n\n- 工具栏和网页共用同一个边框。平时显示网页标题，移入鼠标或用键盘聚焦时显示操作按钮。复制链接成功后才会显示确认提示。\n- 空间新增一组动态图标，也可以继续使用自定义表情符号。创建或编辑空间时，图标选择器会在按钮旁展开，名称和主题选项保持原位。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」通过 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。希望继续使用正式版的用户可保留 0.1.6。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta2-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta2-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta2-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\n",
+      "body": "# Rove 0.2.0-beta2\n\n这是 Rove 0.2.0 的第二个预发布版。Windows 用户现在可以重新拖动窗口边缘和四角来调整大小。这个版本也更新了网页工具栏和空间图标选择器。\n\n## Windows 窗口\n\n- 修复了拖动窗口边缘时无法调整大小的问题（[#50](https://github.com/zeroformai/rove/issues/50)）。窗口最大化或全屏时会停用边缘缩放，还原后自动恢复。\n- 最小化、最大化和关闭按钮的悬停与按压动画现在与工具栏一致，并遵循减少动态效果的设置。\n\n## 工具栏与空间\n\n- 工具栏和网页共用同一个边框。平时显示网页标题，移入鼠标或用键盘聚焦时显示操作按钮。复制链接成功后才会显示确认提示。\n- 空间新增一组动态图标，也可以继续使用自定义表情符号。创建或编辑空间时，图标选择器会在按钮旁展开，名称和主题选项保持原位。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」通过 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。希望继续使用正式版的用户可保留 0.1.6。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta2-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta2-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta2-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\n\n\n",
       "assets": [
         {
           "name": "Rove-0.2.0-beta2-linux-x64.tar.gz",
@@ -19,12 +19,14 @@
         {
           "name": "Rove-0.2.0-beta2-windows-x64-setup.exe",
           "digest": "sha256:376f0b85b04da7653f28ce07ec37ae53e9ed2538490e1ad2ab7dff97ff3aebaf",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta2/Rove-0.2.0-beta2-windows-x64-setup.exe"
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta2/Rove-0.2.0-beta2-windows-x64-setup.exe",
+          "drive_url": "https://drive.google.com/open?id=1hSqd9XOUD_-KdY-9U8bxEvcauzpX2d5Z"
         },
         {
           "name": "Rove-0.2.0-beta2-windows-x64.zip",
           "digest": "sha256:fc7f41169f63d4815db1bfc9ed1e86c1ffce3a5cd5442ebd0831561699f14c8a",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta2/Rove-0.2.0-beta2-windows-x64.zip"
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta2/Rove-0.2.0-beta2-windows-x64.zip",
+          "drive_url": "https://drive.google.com/open?id=16rgjBLhgtAOLEbG6huWO-ydZIo_LL3vQ"
         },
         {
           "name": "SHA256SUMS.txt",
