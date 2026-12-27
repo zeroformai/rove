@@ -8,11 +8,17 @@ import { nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 const props = defineProps<{ split: boolean; reduceMotion: boolean }>();
 const b = useBrowser();
 const buttons = ref<HTMLElement>();
-let previous: DOMRect | undefined;
+type CaptionFrame = { bounds: DOMRect; scale: number; opacity: number };
+let previous: CaptionFrame | undefined;
 let movement: Animation | undefined;
 let frameId = 0;
+function presentation(group: HTMLElement) {
+  const style = getComputedStyle(group);
+  return { scale: Number(style.getPropertyValue("--caption-scale")) || 1, opacity: Number(style.opacity) };
+}
 function captureBounds() {
-  previous = buttons.value?.getBoundingClientRect();
+  const group = buttons.value;
+  if (group) previous = { bounds: group.getBoundingClientRect(), ...presentation(group) };
 }
 defineExpose({ captureBounds });
 
@@ -22,30 +28,48 @@ function stopMovement() {
   movement = undefined;
 }
 function onResize() {
-  // The translation was measured against the previous viewport.
+  // The old position was measured against the previous viewport.
+  previous = undefined;
   stopMovement();
   report();
 }
 function syncMovement() {
-  // Transforms move the native caption hit targets without firing ResizeObserver.
+  // Windows paints its own glyphs above the WebView.
   report();
   if (movement?.playState === "running") frameId = requestAnimationFrame(syncMovement);
+}
+function animateButtons(group: HTMLElement, from: CaptionFrame) {
+  const old = from.bounds, to = group.getBoundingClientRect();
+  if (!old.width || !old.height || !to.width || !to.height) return;
+  const dx = old.x - to.x, dy = old.y - to.y;
+  const moved = Math.max(Math.abs(dx), Math.abs(dy), Math.abs(old.width - to.width), Math.abs(old.height - to.height)) > .5;
+  if (!moved && from.opacity === 1 && from.scale === 1) return;
+
+  // The two frames at the same offset switch positions only while invisible.
+  // If reversed before the switch, spring back from the current size in place.
+  const frames: Keyframe[] = [];
+  if (moved) {
+    const hold = `translate(${dx}px, ${dy}px) scale(${old.width / to.width}, ${old.height / to.height})`;
+    frames.push(
+      { transform: hold, opacity: from.opacity, "--caption-scale": from.scale, easing: "ease-in" },
+      { transform: hold, opacity: 0, "--caption-scale": .45, offset: .3 },
+    );
+  }
+  return group.animate([
+    ...frames,
+    { transform: "none", opacity: moved ? 0 : from.opacity, "--caption-scale": moved ? .45 : from.scale,
+      offset: moved ? .3 : 0, easing: "cubic-bezier(.2,.75,.3,1)" },
+    { opacity: 1, "--caption-scale": 1.12, offset: moved ? .68 : .54, easing: "ease-in-out" },
+    { "--caption-scale": .98, offset: moved ? .88 : .83, easing: "ease-out" },
+    { "--caption-scale": 1 },
+  ], { duration: moved ? 340 : 240 });
 }
 watch([() => props.split, () => b.state.sidebarCollapsed, () => props.reduceMotion], () => {
   const from = previous;
   previous = undefined;
   stopMovement();
   const group = buttons.value;
-  if (from?.width && from.height && group && !props.reduceMotion && !b.onboardingOpen) {
-    const to = group.getBoundingClientRect();
-    if (to.width && to.height) {
-      const dx = from.x - to.x, dy = from.y - to.y;
-      movement = group.animate([
-        { transform: `translate(${dx}px, ${dy}px) scale(${from.width / to.width}, ${from.height / to.height})` },
-        { transform: "none" },
-      ], { duration: 180, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-    }
-  }
+  if (from && group && !props.reduceMotion && !b.onboardingOpen) movement = animateButtons(group, from);
   if (b.native) syncMovement();
 }, { flush: "post" });
 const maximize = ref<HTMLButtonElement>();
@@ -89,7 +113,8 @@ function report() {
     paletteKey = nextPalette;
   }
   const actions = maximize.value.closest(".titlebar-actions")!;
-  const caption = props.split || (movement && movement.playState !== "finished")
+  const animating = movement?.playState === "running" || movement?.playState === "paused";
+  const caption = props.split || animating
     ? [...actions.children].map(element => element.getBoundingClientRect())
     : [actions.getBoundingClientRect()];
   const dragRegions = dragSurfaces().flatMap(surface => {
@@ -109,6 +134,7 @@ function report() {
   });
   b.send({
     type: "windowChrome",
+    captionPresentation: animating ? presentation(buttons.value!) : undefined,
     reduceMotion: props.reduceMotion,
     disableHoverMotion: !b.animationOn("hover"),
     maximize: { x: r.x, y: r.y, width: r.width, height: r.height },

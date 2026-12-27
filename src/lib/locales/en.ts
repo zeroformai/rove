@@ -675,8 +675,6 @@ export const english: Readonly<Record<string, string>> = {
   "关闭其他标签页；再次点击关闭当前页": "Close other tabs; click again to close the current tab",
   "常用网站": "Favorites",
   "卸载网页（保留常用网站）": "Unload page (keep favorite)",
-  "打开标签页后，右键添加或拖到此处置顶": "Right-click a tab to add it, or drag it here",
-  "打开新标签页以添加置顶网站": "Open a new tab to add a favorite",
   "置顶网站名称": "Favorite name",
   "置顶网站网址": "Favorite URL",
   "编辑常用网站": "Edit favorite",

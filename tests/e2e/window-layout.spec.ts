@@ -6,7 +6,7 @@ declare global {
   interface Window {
     __windowTest: {
       layout?: Layout;
-      chrome?: { maximize: Rect; viewportWidth: number; anchorLeft: boolean; background: number[]; hover: number[]; foreground: number[]; dragRegions: Rect[] };
+      chrome?: { maximize: Rect; viewportWidth: number; anchorLeft: boolean; background: number[]; hover: number[]; foreground: number[]; dragRegions: Rect[]; captionPresentation?: { scale: number; opacity: number } };
       glass: boolean[];
       presented?: { theme?: string; width: number; fonts: string };
       samples: { expected: number; reported: number }[];
@@ -736,6 +736,74 @@ test("split chrome aligns the panes and relocates native window buttons when the
   expect((await right.getByRole("button", { name: "关闭分屏" }).boundingBox())!.x).toBeLessThan(buttons.x);
 });
 
+test("only newly pinned extensions enter and their icons share navigation press feedback", async ({ page }) => {
+  const state = initialState();
+  state.extensionPins = [];
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await nativeShell(page, state);
+  await page.evaluate(() => window.__ERA_RECEIVE__!({
+    type: "extensionsState",
+    extensions: {
+      items: ["one", "two"].map(id => ({ id, name: id, enabled: true, hasPage: true, version: "1", source: "local" as const })),
+      review: null, removal: null, popup: false, busy: false, progress: null, error: null,
+    },
+  }));
+  const icons = page.locator(".pinned-extension .extension-icon");
+  const pin = (ids: string[]) => page.evaluate(async state => {
+    window.__ERA_RECEIVE__!({ type: "state", state });
+    await new Promise(requestAnimationFrame);
+    return [...document.querySelectorAll(".pinned-extension .extension-icon")].map(icon => {
+      const animations = icon.getAnimations();
+      animations.forEach(a => {
+        a.currentTime = Number(a.effect!.getTiming().duration) * .55;
+        if (new DOMMatrix(getComputedStyle(icon).transform).a <= 1) throw Error("missing spring overshoot");
+        a.finish();
+      });
+      return animations.length;
+    });
+  }, { ...state, extensionPins: ids });
+  expect(await pin(["one"])).toEqual([1]);
+  expect(await pin(["one", "two"])).toEqual([0, 1]);
+  const press = () => icons.first().evaluate(icon => {
+    icon.closest("button")!.click();
+    const animation = icon.getAnimations()[0];
+    if (!animation) return;
+    animation.currentTime = 55;
+    const scale = new DOMMatrix(getComputedStyle(icon).transform).a;
+    animation.finish();
+    return scale;
+  });
+  expect(await press()).toBeCloseTo(.72, 1);
+  const removal = await page.evaluate(async state => {
+    const [first, second] = document.querySelectorAll<HTMLElement>(".pinned-extension");
+    const start = first.getBoundingClientRect().x;
+    window.__ERA_RECEIVE__!({ type: "state", state });
+    await new Promise(requestAnimationFrame);
+    const leave = second.getAnimations()[0]!;
+    leave.pause();
+    const at = (time: number) => {
+      leave.currentTime = time;
+      const style = getComputedStyle(second);
+      return { x: first.getBoundingClientRect().x, opacity: Number(style.opacity), scale: Number(style.scale) };
+    };
+    const samples = { start, shrinking: at(75), closing: at(180), end: at(299) };
+    leave.finish();
+    return samples;
+  }, { ...state, extensionPins: ["one"] });
+  expect(removal.shrinking.x).toBeCloseTo(removal.start);
+  expect(removal.shrinking.scale).toBeLessThan(1);
+  expect(removal.shrinking.opacity).toBeGreaterThan(0);
+  expect(removal.shrinking.opacity).toBeLessThan(1);
+  expect(removal.closing.opacity).toBe(0);
+  expect(removal.closing.x).toBeGreaterThan(removal.start);
+  expect(removal.closing.x).toBeLessThan(removal.end.x);
+  await expect(icons).toHaveCount(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await pin([])).toEqual([]);
+  expect(await pin(["two"])).toEqual([0]);
+  expect(await press()).toBeUndefined();
+});
+
 test("pinned extensions share the split sidebar row without reducing pane height", async ({ page }) => {
   const state = initialState();
   state.activeTab = "github";
@@ -792,7 +860,7 @@ test("pinned extensions share the split sidebar row without reducing pane height
   await expect(panes.first().locator(".address-field")).toBeVisible();
 });
 
-test("split chrome crossfades and native caption buttons slide through a quick reversal", async ({ page }) => {
+test("split captions shrink in place, spring back at the destination and reverse without sliding", async ({ page }) => {
   const single = initialState();
   single.activeTab = "github";
   const split = structuredClone(single);
@@ -833,9 +901,31 @@ test("split chrome crossfades and native caption buttons slide through a quick r
   await expect(page.getByRole("button", { name: "刷新" })).toHaveCount(2);
   expect(await page.evaluate(() => window.__windowTest.chrome?.anchorLeft)).toBe(true);
   const midway = (await maximize.boundingBox())!;
-  expect(midway.x).toBeGreaterThan((await page.locator(".sidebar-track").boundingBox())!.width);
-  expect(midway.x).toBeLessThan(start.x);
+  expect(midway.x).toBeCloseTo(start.x, 1);
+  const fading = await page.evaluate(() => window.__windowTest.chrome?.captionPresentation);
+  expect(fading!.opacity).toBeGreaterThan(0);
+  expect(fading!.opacity).toBeLessThan(1);
+  expect(fading!.scale).toBeLessThan(1);
   expect(await page.evaluate(() => window.__windowTest.chrome?.maximize.x)).toBeCloseTo(midway.x);
+  const samples = await maximize.evaluate(button => {
+    const group = button.parentElement!;
+    const move = group.getAnimations()[0]!;
+    const at = (fraction: number) => {
+      move.currentTime = Number(move.effect!.getTiming().duration) * fraction;
+      const style = getComputedStyle(group);
+      return { x: button.getBoundingClientRect().x, scale: Number(style.getPropertyValue("--caption-scale")), opacity: Number(style.opacity) };
+    };
+    const frames = [at(.299), at(.301), at(.68), at(.999)];
+    move.currentTime = 40;
+    return frames;
+  });
+  expect(samples[0].x).toBeCloseTo(start.x, 1);
+  expect(samples[0].opacity).toBeLessThan(.02);
+  expect(samples[1].opacity).toBeLessThan(.02);
+  expect(samples[1].x).toBeLessThan((await page.locator(".sidebar-track").boundingBox())!.width);
+  expect(samples[2].x).toBeCloseTo(samples[1].x);
+  expect(samples[2].scale).toBeGreaterThan(1);
+  expect(samples[3].scale).toBeCloseTo(1);
   const slot = (await page.locator(".webview-slot").first().boundingBox())!;
   expect(await page.evaluate(() => window.__windowTest.layout?.primary.y)).toBe(slot.y);
 
@@ -843,6 +933,7 @@ test("split chrome crossfades and native caption buttons slide through a quick r
   const newTitlebar = page.locator('[data-chrome-motion="titlebar"]');
   await expect(newTitlebar).toBeAttached();
   expect((await maximize.boundingBox())!.x).toBeCloseTo(midway.x);
+  expect(await opacity(page.locator(".window-controls"))).toBeCloseTo(fading!.opacity);
   const restart = await newTitlebar.evaluate(node => {
     const effect = node.getAnimations()[0]!.effect as KeyframeEffect;
     return Number(effect.getKeyframes()[0]!.opacity);

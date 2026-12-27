@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
 import { useBrowser } from "../../stores/browser";
-import { sameOrigin } from "../../lib/favicon";
+import { faviconPalette, sameOrigin } from "../../lib/favicon";
 import { useTabDrag } from "../../lib/tab-drag";
 import { MAX_FAVORITES } from "../../lib/favorites";
 import type { Favorite } from "../../lib/types";
@@ -27,6 +27,25 @@ const favicon = (f: Favorite) => {
   return f.favicon || (tab && sameOrigin(tab.url, f.url) ? tab.favicon : undefined);
 };
 const partner = (f: Favorite) => f.splitWith ? b.favoriteById.get(f.splitWith) : undefined;
+const chosen = (f: Favorite) => !!b.active?.bookmarkId && (b.active.bookmarkId === f.id || b.active.bookmarkId === f.splitWith);
+const iconSources = computed(() => new Set(b.state.favorites.map(favicon)));
+const palettes = shallowReactive(new Map<string, string[]>());
+watch(iconSources, sources => {
+  for (const src of palettes.keys()) if (!sources.has(src)) palettes.delete(src);
+});
+function sampleIcon(event: Event) {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement)) return;
+  const src = image.getAttribute("src");
+  // Skip Favicon's cross-origin /favicon.ico fallback until the host supplies pixels.
+  if (src && iconSources.value.has(src) && !palettes.has(src)) palettes.set(src, faviconPalette(image));
+}
+function borderColors(f: Favorite) {
+  const other = partner(f);
+  const [primary, secondary] = palettes.get(favicon(f) ?? "") ?? [];
+  const paired = other && palettes.get(favicon(other) ?? "")?.[0];
+  return { "--favorite-start": primary ?? paired, "--favorite-end": paired ?? secondary };
+}
 function open(f: Favorite, e: MouseEvent) {
   const target = e.currentTarget as HTMLElement;
   const other = partner(f);
@@ -86,27 +105,26 @@ watch(() => b.settings.favoritesPerRow, async (_, __, onCleanup) => {
 });
 </script>
 <template>
-  <div ref="grid" class="favorites" :style="{gridTemplateColumns: b.settings.favoritesPerRow ? `repeat(${b.settings.favoritesPerRow}, minmax(0, 1fr))` : 'repeat(auto-fit, minmax(56px, 1fr))'}" :aria-label="b.t('常用网站')">
+  <div v-if="tiles.length || (drag?.dragging && !drag.folder)" ref="grid" class="favorites" :style="{gridTemplateColumns: b.settings.favoritesPerRow ? `repeat(${b.settings.favoritesPerRow}, minmax(0, 1fr))` : 'repeat(auto-fit, minmax(56px, 1fr))'}" :aria-label="b.t('常用网站')">
     <div v-for="f in tiles" :key="f.id" class="favorite-tile" :class="{ 'favorite-drag-source': drag?.dragging && drag.key === f.id }" :data-bookmark-id="f.id" @contextmenu.prevent="showMenu($event, f)" @mousedown.middle.prevent @auxclick.middle.prevent.stop="b.send({ type: 'bookmarkUnload', id: f.id })">
-    <button class="favorite-open"
+    <button class="favorite-open" @load.capture="sampleIcon"
       :title="b.previewTarget === f.id ? undefined : f.title"
       :aria-describedby="b.previewTarget === f.id ? 'tab-hover-preview' : undefined"
       :aria-label="f.title"
       :class="{
-        chosen: !!b.active?.bookmarkId && (b.active.bookmarkId === f.id || b.active.bookmarkId === f.splitWith),
+        chosen: chosen(f),
         'favorite-loaded': live(f) || (partner(f) && live(partner(f)!)),
       }"
       @click="open(f, $event)"
     >
       <Favicon :url="f.url" :favicon="favicon(f)" /><Favicon v-if="partner(f)" :url="partner(f)!.url" :favicon="favicon(partner(f)!)" />
     </button>
+    <span v-if="chosen(f)" class="favorite-outline" aria-hidden="true" :style="borderColors(f)" />
     <button v-if="live(f) || (partner(f) && live(partner(f)!))" class="favorite-close" :aria-label="b.t('卸载网页 {name}', { name: f.title })" :title="b.t('卸载网页（保留常用网站）')" @click.stop="b.send({ type: 'bookmarkUnload', id: f.id })"><Icon name="close" :size="9" /></button>
     </div>
     <div v-if="drag?.overFavorites && drag.source && tiles.length && !b.settings.favoritesPerRow && b.state.favorites.length < MAX_FAVORITES"
       class="favorite-drag-slot" aria-hidden="true" />
-    <button v-if="!tiles.length" :title="b.t('打开标签页后，右键添加或拖到此处置顶')" :aria-label="b.t('打开新标签页以添加置顶网站')" @click="b.openCommand()">
-      <Icon name="plus" />
-    </button>
+    <div v-if="!tiles.length" class="favorite-drop-target">{{ b.t('常用网站') }}</div>
   </div>
   <FavoriteMenu v-if="!b.nativePopup" />
 </template>

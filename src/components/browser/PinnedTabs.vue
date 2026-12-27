@@ -14,6 +14,7 @@ const emit = defineEmits<{ menu: [event: MouseEvent, tab: Tab] }>();
 const b = useBrowser();
 const drag = useTabDrag();
 const layout = computed(() => b.state.pinLayouts?.[props.spaceId]);
+const hasPins = computed(() => props.rows.length || layout.value?.folders.length || props.agentTab);
 const groupedRows = computed(() => {
   const folders = pinFolderById(layout.value);
   const groups = new Map<string | undefined, TabRow[]>();
@@ -49,14 +50,15 @@ function openMenu(event: MouseEvent, id?: string) {
 </script>
 
 <template>
-  <div class="pinned-area">
-    <div class="section-label pin-section-heading" data-pin-root-target @contextmenu.prevent="openMenu($event)">
+  <div v-if="hasPins || drag?.state.value" class="pinned-area">
+    <div v-if="hasPins" class="section-label pin-section-heading" data-pin-root-target @contextmenu.prevent="openMenu($event)">
       <span>{{ b.t('固定标签') }}</span>
       <button type="button" class="pin-folder-action" :aria-label="b.t('新建文件夹')" :title="b.t('新建文件夹')"
         aria-haspopup="dialog" @click="openMenu($event)">
         <Icon name="plus" :size="14" />
       </button>
     </div>
+    <div v-else class="pin-drop-target" data-pin-root-target>{{ b.t('固定标签') }}</div>
     <details v-if="agentTab" :key="agentTab.id" class="agent-pin-group" data-agent-pin-group open>
       <summary class="pin-folder-header pin-folder-toggle">
         <PinFolderIcon />

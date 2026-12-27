@@ -5,7 +5,7 @@
 //! Minimize, maximize, and close stay on this surface: falling through to the
 //! WebView underneath swallows the button release, so the root never sees it.
 //! No synthetic layout flyout.
-use crate::model::Rect;
+use crate::model::{CaptionPresentation, Rect};
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 use windows::{
@@ -184,6 +184,7 @@ struct State {
     anchor: Cell<Option<Anchor>>,
     drag_regions: RefCell<Vec<[f64; 4]>>,
     palette: Cell<Palette>,
+    presentation: Cell<CaptionPresentation>,
     hot: Cell<Option<Button>>,
     pressed: Cell<Option<Button>>,
     motion: Cell<Option<Motion>>,
@@ -295,6 +296,7 @@ impl Caption {
             timer: Cell::new(false),
             reduce_motion: Cell::new(false),
             disable_hover_motion: Cell::new(false),
+            presentation: Cell::new(CaptionPresentation::default()),
             scale: Cell::new(1.),
             cut: Cell::new(None),
             layer: RefCell::new(None),
@@ -434,6 +436,12 @@ impl Caption {
     pub fn set_motion_preferences(&self, reduce: bool, disable_hover: bool) {
         self.state.reduce_motion.set(reduce);
         self.state.disable_hover_motion.set(disable_hover);
+    }
+    pub fn set_presentation(&self, value: CaptionPresentation) {
+        self.state.presentation.set(CaptionPresentation {
+            scale: value.scale.clamp(0.1, 1.25),
+            opacity: value.opacity.clamp(0., 1.),
+        });
     }
     pub fn set_fullscreen(&self, fullscreen: bool) {
         self.state.frame.set_fullscreen(self.root, fullscreen);
@@ -1022,6 +1030,8 @@ unsafe fn paint_frame(hwnd: HWND, bounds: RECT, s: &State, maximized: bool, butt
     }
     s.motion.set(Some(motion));
     let palette = s.palette.get();
+    // Keep native hit targets full size while the glyphs shrink and spring back.
+    let presentation = s.presentation.get();
     for (i, button) in Button::ALL.into_iter().enumerate() {
         let rect = button.rect(s.rect.get());
         let level = levels[i];
@@ -1034,9 +1044,10 @@ unsafe fn paint_frame(hwnd: HWND, bounds: RECT, s: &State, maximized: bool, butt
             } else {
                 palette.hover
             };
-            paint_hover(pixels, size, rect, s.scale.get(), color, level);
+            paint_hover(pixels, size, rect, s.scale.get(), color, level * presentation.opacity);
         }
-        paint_glyph(pixels, size, rect, button, restore, s.scale.get() * scales[i], ink);
+        ink[3] = (ink[3] as f64 * presentation.opacity).round() as u8;
+        paint_glyph(pixels, size, rect, button, restore, s.scale.get() * scales[i] * presentation.scale, ink);
     }
     let mut root_bounds = RECT::default();
     GetWindowRect(GetParent(hwnd)?, &mut root_bounds)?;
@@ -1891,6 +1902,32 @@ mod tests {
             );
         }
         set_hot(s, None);
+        // The old caption fades completely before the hit targets switch sides.
+        let bounds = s.rect.get();
+        let visible_ink = || {
+            let layer = s.layer.borrow();
+            let bitmap = layer.as_ref().unwrap();
+            let mut count = 0;
+            for y in bounds.top..bounds.bottom {
+                for x in bounds.left..bounds.right {
+                    if *bitmap.bits.add((y * bitmap.size.cx + x) as usize) != INPUT_PIXEL {
+                        count += 1;
+                    }
+                }
+            }
+            count
+        };
+        let full = visible_ink();
+        caption.set_presentation(CaptionPresentation { scale: 0.55, opacity: 0.5 });
+        caption.refresh(2.).unwrap();
+        assert!((1..full).contains(&visible_ink()));
+        caption.set_presentation(CaptionPresentation { scale: 0.45, opacity: 0. });
+        caption.refresh(2.).unwrap();
+        assert_eq!(visible_ink(), 0);
+        assert_eq!(s.rect.get(), bounds);
+        caption.set_presentation(CaptionPresentation::default());
+        caption.refresh(2.).unwrap();
+        assert_eq!(visible_ink(), full);
         // The owned surface follows moves without relying on a DOM resize.
         SetWindowPos(
             caption.root,

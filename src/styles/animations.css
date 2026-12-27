@@ -109,12 +109,20 @@ html[data-reduce-motion="true"] :is(.bubble-enter-active, .bubble-leave-active) 
     transition-duration: var(--motion-quick);
   }
 }
-:is(.browser-navigation, .address-tools, .toolbar-actions) .icon-button {
+:is(.browser-navigation, .address-tools, .toolbar-actions, .pinned-extensions) .icon-button {
   transition: none;
   --navigation-press: color-mix(in srgb, currentColor 15%, var(--hover));
 }
-:is(.browser-navigation, .address-tools, .toolbar-actions) .icon-button:active {
+:is(.browser-navigation, .address-tools, .toolbar-actions, .pinned-extensions) .icon-button:active:enabled {
   background: var(--navigation-press);
+}
+@property --caption-scale {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+.window-controls svg {
+  scale: var(--caption-scale);
 }
 .window-controls svg path {
   transform-origin: 8px 8px;

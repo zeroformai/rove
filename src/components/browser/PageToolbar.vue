@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { displayFilePath, isHistoryUrl } from "../../lib/address";
+import { useNavigationPress } from "../../lib/navigation-press";
 import { isSettingsUrl } from "../../lib/settings";
 import type { Tab } from "../../lib/types";
 import { useBrowser } from "../../stores/browser";
@@ -86,8 +87,14 @@ const extensionsOpen = computed(() => Boolean(
   b.extensionMenuAnchor && !b.extensionMenuAnchor.extensionId && b.extensionMenuAnchor.tabId === id.value,
 ));
 const extensionTrigger = ref<HTMLButtonElement>();
-watch(() => b.pinnedExtensions.length, () => {
-  if (extensionsOpen.value && extensionTrigger.value) b.placeExtensionMenu(extensionTrigger.value, id.value);
+watch([extensionsOpen, extensionTrigger], ([open, trigger], _, onCleanup) => {
+  // Unpinning changes the space available to the toolbar over several frames.
+  if (!open || !trigger || props.pane) return;
+  const observer = new ResizeObserver(() => {
+    if (extensionsOpen.value) b.placeExtensionMenu(trigger, id.value);
+  });
+  observer.observe(trigger.closest(".browser-toolbar")!);
+  onCleanup(() => observer.disconnect());
 }, { flush: "post" });
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -136,25 +143,7 @@ watch([reloadIcon, () => !!tab.value?.loading, () => calm.value || !b.animationO
   }
 });
 
-function pressIcon(event: MouseEvent) {
-  if (calm.value || !b.animationOn("navigation")) return;
-  const button = (event.target as Element).closest<HTMLButtonElement>("button.icon-button");
-  const icon = button?.firstElementChild;
-  if (!button || !icon || button.classList.contains("sidebar-focus-toggle")) return;
-  for (const animation of [...button.getAnimations(), ...icon.getAnimations()]) animation.cancel();
-  button.animate([{ backgroundColor: "var(--navigation-press)" }, {}], {
-    duration: 260, easing: "ease-out",
-  });
-  const direction = icon.classList.contains("navigation-back") ? -1 : 1;
-  const pressed = icon.classList.contains("navigation-arrow")
-    ? `translateX(${direction * 2.5}px) scale(.8)`
-    : "scale(.72)";
-  icon.animate([
-    { transform: "none", easing: "ease-out" },
-    { transform: pressed, offset: .22, easing: "cubic-bezier(.2, .8, .25, 1)" },
-    { transform: "none" },
-  ], { duration: 240 });
-}
+const pressIcon = useNavigationPress(reducedMotion);
 </script>
 
 <template>

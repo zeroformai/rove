@@ -5543,6 +5543,7 @@ impl App {
             }
             Command::WindowChrome {
                 maximize,
+                caption_presentation,
                 reduce_motion,
                 disable_hover_motion,
                 drag_regions,
@@ -5555,6 +5556,7 @@ impl App {
                 if let (Some(caption), Some(window)) = (&self.caption, &self.window) {
                     caption.set_drag_regions(&drag_regions);
                     caption.set_motion_preferences(reduce_motion, disable_hover_motion);
+                    caption.set_presentation(caption_presentation);
                     if let Err(e) = caption.update(
                         maximize,
                         viewport_width,

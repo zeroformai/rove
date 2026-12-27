@@ -245,6 +245,17 @@ pub enum MediaAction {
     PictureInPicture,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct CaptionPresentation {
+    pub scale: f64,
+    pub opacity: f64,
+}
+impl Default for CaptionPresentation {
+    fn default() -> Self {
+        Self { scale: 1., opacity: 1. }
+    }
+}
+
 impl Rect {
     pub fn valid(&self) -> bool {
         [self.x, self.y, self.width, self.height]
@@ -419,6 +430,8 @@ pub enum Command {
     #[serde(rename = "windowChrome")]
     WindowChrome {
         maximize: Rect,
+        #[serde(default, rename = "captionPresentation")]
+        caption_presentation: CaptionPresentation,
         #[serde(default, rename = "reduceMotion")]
         reduce_motion: bool,
         #[serde(default, rename = "disableHoverMotion")]

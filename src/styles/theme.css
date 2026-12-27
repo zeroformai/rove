@@ -297,6 +297,7 @@ kbd {
   height: var(--titlebar-height);
   padding-inline: 3px 7px;
 }
+.pinned-extensions:empty { display: none; }
 .pinned-extension[aria-expanded="true"] { background: var(--hover); }
 .window-controls {
   app-region: no-drag;
@@ -665,13 +666,31 @@ kbd {
 }
 .extension-menu-trigger { flex-shrink: 0; }
 .extension-menu-trigger.chosen { background: var(--field-hover); }
+/* Borrow the two headings during a drag so the rows stay under the pointer. */
+.sidebar-header:has(+ .favorites .favorite-drop-target),
+.pinned-area:has(> .pin-drop-target) + .section-label { display: none; }
+.pin-drop-target + .pinned-tabs { min-height: 0; }
+.favorite-drop-target, .pin-drop-target {
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--edge);
+  border-radius: var(--radius-field);
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12px;
+}
+.favorite-drop-target { grid-column: 1 / -1; margin-block: 2px; height: var(--favorite-height); }
+.pin-drop-target { height: 28px; }
 .favorites {
   display: grid;
   align-content: start;
   grid-template-columns: repeat(4, 1fr);
   gap: var(--favorite-gap);
   flex-shrink: 0;
-  max-height: 120px;
+  /* Leave room for the feather at the edges of the scrollable grid. */
+  padding: 2px;
+  margin: -2px;
+  max-height: 124px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -692,8 +711,26 @@ kbd {
 }
 .favorites button.chosen {
   background: var(--selected);
-  border-color: var(--edge);
   box-shadow: 0 1px 2px var(--shadow);
+}
+/* Blur the finished ring, after masking, without softening the favicon or controls. */
+.favorite-outline {
+  position: absolute;
+  inset: 0;
+  filter: blur(1px);
+  pointer-events: none;
+}
+.favorite-outline::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-field);
+  padding: 2px;
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--favorite-start, var(--edge)) 48%, var(--edge)),
+    color-mix(in srgb, var(--favorite-end, var(--favorite-start, var(--edge))) 22%, var(--edge)));
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
 }
 .favorite-tile { position: relative; min-width: 0; }
 .favorites .favorite-open { width: 100%; display: flex; justify-content: center; align-items: center; gap: 4px; }

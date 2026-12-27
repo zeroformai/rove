@@ -26,6 +26,29 @@ async function start(page: Page, id: string) {
   await page.mouse.move(rect.x + 46, rect.y + 12);
 }
 
+test("empty sections only reveal drop targets during a drag without shifting tabs", async ({ page }) => {
+  const state = await setup(page);
+  state.favorites = [];
+  state.pins = [];
+  state.tabs = state.tabs.filter(t => !t.pinned);
+  await page.evaluate(state => window.__ERA_RECEIVE__!({ type: "state", state }), state);
+  await expect(page.locator(".favorites, .pinned-area")).toHaveCount(0);
+  const before = await row(page, "alpha").boundingBox();
+  await start(page, "alpha");
+  await expect(page.locator(".favorite-drop-target")).toBeVisible();
+  await expect(page.locator(".pin-drop-target")).toBeVisible();
+  expect(await row(page, "alpha").boundingBox()).toEqual(before);
+  await page.locator(".pin-drop-target").hover();
+  await page.mouse.up();
+  await expect(page.locator('.pinned-tabs [data-tab-id="alpha"]')).toBeVisible();
+  await expect(page.locator(".pin-section-heading")).toBeVisible();
+  await expect(page.locator(".favorites")).toHaveCount(0);
+  await start(page, "beta");
+  await page.locator(".favorite-drop-target").hover();
+  await page.mouse.up();
+  await expect(page.locator(".favorite-open")).toHaveAttribute("aria-label", "beta");
+});
+
 test("one popup row follows the pointer across the native page edge and clears on Escape", async ({ page, context }) => {
   const popup = await context.newPage();
   await popup.addInitScript(() => {
