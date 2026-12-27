@@ -1,7 +1,7 @@
 //! Native resize borders, titlebar dragging and caption buttons.
 //! WebView2 owns descendant HWNDs on other threads. Instead of subclassing those
 //! windows, cover the borders/buttons with an almost transparent input surface.
-//! The UI paints the entire background. Resize edges fall through to the root.
+//! The UI paints the entire background. Forward resize drags directly to the root.
 //! Minimize, maximize, and close stay on this surface: falling through to the
 //! WebView underneath swallows the button release, so the root never sees it.
 //! No synthetic layout flyout.
@@ -197,8 +197,7 @@ struct State {
     paint_count: Cell<usize>,
     #[cfg(test)]
     close_count: Cell<usize>,
-    /// When set, WM_SYSCOMMAND is recorded and not performed. Production and the
-    /// winit caption test leave this off so real minimize/maximize still run.
+    /// Record WM_SYSCOMMAND without entering the modal move/resize loop.
     #[cfg(test)]
     capture_commands: Cell<bool>,
     #[cfg(test)]
@@ -309,7 +308,8 @@ impl Caption {
             posted_command: Cell::new(0),
         });
         // This same-thread owned surface covers the borders, buttons and drag regions.
-        // Resize edges return HTTRANSPARENT so the root can size the window.
+        // Keep resize hits here: HTTRANSPARENT can send them to WebView2 instead
+        // of the root when the UI child covers the entire client area.
         // Caption buttons stay HTCLIENT: WebView2 swallows a release that falls
         // through, and no asynchronous drag IPC is needed. A top-level layered
         // surface remains visible over a non-redirected root.
@@ -585,19 +585,16 @@ impl Drop for Caption {
         }
     }
 }
-fn resize_owns_point(s: &State, point: POINT) -> bool {
-    let Ok(root) = (unsafe { GetParent(s.surface.get()) }) else {
-        return false;
-    };
-    if unsafe { IsZoomed(root).as_bool() } {
-        return false;
+fn resize_at(s: &State, hwnd: HWND, point: POINT) -> Option<u32> {
+    if s.frame.is_fullscreen() || unsafe { IsZoomed(command_root(s, hwnd)).as_bool() } {
+        return None;
     }
     let mut bounds = RECT::default();
-    unsafe { GetClientRect(s.surface.get(), &mut bounds) }.is_ok()
-        && resize_hit(bounds, point, s.scale.get()).is_some()
+    unsafe { GetClientRect(hwnd, &mut bounds) }.ok()?;
+    resize_hit(bounds, point, s.scale.get())
 }
 fn surface_button(s: &State, point: POINT) -> Option<Button> {
-    if resize_owns_point(s, point) {
+    if resize_at(s, s.surface.get(), point).is_some() {
         return None;
     }
     button_at(s.rect.get(), point)
@@ -707,44 +704,26 @@ unsafe extern "system" fn procedure(
             return result;
         }
         WM_NCHITTEST => {
-            if hwnd == s.surface.get() {
-                let mut point = message_point(lparam);
-                // WebView2 covers the caption and takes the mouse release when this
-                // hit falls through. Keep every caption button on the surface.
-                // Resize edges still fall through so the root can return HTTOP/HTRIGHT.
-                if ScreenToClient(hwnd, &mut point).as_bool() {
-                    if surface_button(s, point).is_some() { return LRESULT(HTCLIENT as isize); }
-                    if !resize_owns_point(s, point) && drag_owns_point(s, point) {
-                        return LRESULT(HTCAPTION as isize);
-                    }
+            let surface = hwnd == s.surface.get();
+            let mut point = message_point(lparam);
+            if ScreenToClient(hwnd, &mut point).as_bool() {
+                if let Some(hit) = resize_at(s, hwnd, point) {
+                    return LRESULT(hit as isize);
                 }
-                return LRESULT(HTTRANSPARENT as isize);
+                if let Some(button) = button_at(s.rect.get(), point) {
+                    let hit = if surface { HTCLIENT } else { button.hit() };
+                    return LRESULT(hit as isize);
+                }
+                if drag_owns_point(s, point) { return LRESULT(HTCAPTION as isize); }
             }
-            // Sign extension is required for monitors left/above the primary screen.
-            let mut p = POINT {
-                x: (lparam.0 as u16 as i16) as i32,
-                y: ((lparam.0 >> 16) as u16 as i16) as i32,
-            };
-            if ScreenToClient(hwnd, &mut p).as_bool() {
-                if !IsZoomed(hwnd).as_bool() {
-                    let mut bounds = RECT::default();
-                    if GetClientRect(hwnd, &mut bounds).is_ok() {
-                        if let Some(hit) = resize_hit(bounds, p, s.scale.get()) {
-                            return LRESULT(hit as isize);
-                        }
-                    }
-                }
-                if let Some(button) = button_at(s.rect.get(), p) {
-                    return LRESULT(button.hit() as isize);
-                }
-                if drag_owns_point(s, p) { return LRESULT(HTCAPTION as isize); }
-            }
+            if surface { return LRESULT(HTTRANSPARENT as isize); }
         }
         WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK | WM_NCRBUTTONDOWN | WM_NCRBUTTONUP
-            if hwnd == s.surface.get() && wparam.0 == HTCAPTION as usize =>
+            if hwnd == s.surface.get()
+                && matches!(wparam.0 as u32, HTCAPTION | HTSIZEFIRST..=HTSIZELAST) =>
         {
-            // Let USER32 move/maximize the root, retaining Snap and its native
-            // modal move loop. No WebView2 callback or renderer round trip.
+            // Let USER32 move, size or maximize the root with its native modal
+            // loop. Preserve the hit code and original screen coordinates.
             return SendMessageW(command_root(s, hwnd), msg, Some(wparam), Some(lparam));
         }
         WM_NCMOUSEMOVE if hwnd != s.surface.get() => {
@@ -858,7 +837,8 @@ unsafe extern "system" fn procedure(
         }
         #[cfg(test)]
         WM_SYSCOMMAND if hwnd != s.surface.get() && s.capture_commands.get() => {
-            s.posted_command.set((wparam.0 & 0xfff0) as u32);
+            // Keep the low bits identifying the direction of SC_SIZE.
+            s.posted_command.set(wparam.0 as u32);
             return LRESULT(0);
         }
         WM_NCACTIVATE if hwnd != s.surface.get() => {
@@ -1266,8 +1246,8 @@ mod tests {
                 assert_eq!(pixel >> 24, 1, "drag pixels must receive layered-window mouse input");
                 drop(layer);
                 assert_eq!(hit(260., 20.), HTTRANSPARENT as isize, "toolbar keeps its input");
-                assert_eq!(hit(100., 2.), HTTRANSPARENT as isize, "resize edge reaches root");
-                assert_eq!(hit(100., 5.), HTTRANSPARENT as isize, "resize wins over the 4px frame");
+                assert_eq!(hit(100., 2.), HTTOP as isize, "surface owns the resize edge");
+                assert_eq!(hit(100., 5.), HTTOP as isize, "resize wins over the 4px frame");
                 assert_eq!(hit(100., 6.), HTCAPTION as isize, "drag starts after the resize edge");
                 let region = Region::new(RECT::default())?;
                 assert_ne!(GetWindowRgn(caption.state.surface.get(), region.0).0, 0);
@@ -1392,7 +1372,7 @@ mod tests {
     }
     #[test]
     #[allow(deprecated)]
-    fn winit_state_changes_do_not_restore_the_system_caption() {
+    fn winit_custom_frame_supports_native_resize_and_survives_state_changes() {
         use winit::{
             dpi::PhysicalPosition,
             event_loop::EventLoop,
@@ -1430,13 +1410,29 @@ mod tests {
                 None,
             )
             .unwrap();
-            let _caption = Caption::new(root, ui).unwrap();
+            let caption = Caption::new(root, ui).unwrap();
             let assert_custom_frame = || {
                 let style = GetWindowLongPtrW(root, GWL_STYLE) as u32;
                 assert_eq!(style & WS_CAPTION.0, 0, "system caption must stay disabled");
                 assert_ne!(style & WS_SYSMENU.0, 0, "keep the system window menu");
             };
             assert_custom_frame();
+            // Exercise the real winit window procedure up to USER32's size command.
+            window.set_visible(true);
+            caption.refresh(1.).unwrap();
+            caption.state.capture_commands.set(true);
+            let surface = caption.state.surface.get();
+            for (x, y, direction) in [(2, 300, WMSZ_LEFT), (791, 597, WMSZ_BOTTOMRIGHT)] {
+                let mut point = POINT { x, y };
+                assert!(ClientToScreen(surface, &mut point).as_bool());
+                let coords =
+                    LPARAM((((point.y as u16 as u32) << 16) | point.x as u16 as u32) as isize);
+                let hit = SendMessageW(surface, WM_NCHITTEST, None, Some(coords)).0;
+                assert!((HTSIZEFIRST..=HTSIZELAST).contains(&(hit as u32)));
+                SendMessageW(surface, WM_NCLBUTTONDOWN, Some(WPARAM(hit as usize)), Some(coords));
+                assert_eq!(caption.state.posted_command.get(), SC_SIZE | direction);
+            }
+            caption.state.capture_commands.set(false);
             for _ in 0..3 {
                 // These APIs rebuild GWL_STYLE from winit's cached window flags.
                 window.set_visible(true);
@@ -1729,6 +1725,9 @@ mod tests {
                         "scale={scale}, x={x}, y={y}"
                     );
                     assert!(PtInRegion(surface_region, x, y).as_bool());
+                    let surface = caption.state.surface.get();
+                    let actual = SendMessageW(surface, WM_NCHITTEST, None, Some(coords)).0;
+                    assert_eq!(actual, hit as isize, "surface scale={scale}, x={x}, y={y}");
                 }
                 assert!(!PtInRegion(surface_region, border, 300).as_bool());
                 for button in Button::ALL {
@@ -1781,36 +1780,29 @@ mod tests {
                     HTCLIENT as isize,
                     "caption buttons stay on the surface so WebView2 cannot take the release"
                 );
-                let mut corner = POINT {
-                    x: 800 - corner,
-                    y: 600 - near,
-                };
-                assert!(ClientToScreen(root.0, &mut corner).as_bool());
-                let corner_coords = LPARAM(
-                    (((corner.y as u16 as u32) << 16) | corner.x as u16 as u32) as isize,
-                );
-                assert_eq!(
-                    SendMessageW(
-                        caption.state.surface.get(),
-                        WM_NCHITTEST,
-                        None,
-                        Some(corner_coords)
-                    )
-                    .0,
-                    HTTRANSPARENT as isize,
-                    "resize corners still fall through to the root"
-                );
             }
             // Maximizing at the same dimensions must remove the resize inset;
             // restoring must install it again, even without a DOM report.
+            let surface = caption.state.surface.get();
+            let mut edge = POINT { x: 3, y: 300 };
+            assert!(ClientToScreen(surface, &mut edge).as_bool());
+            let coords = LPARAM((((edge.y as u16 as u32) << 16) | edge.x as u16 as u32) as isize);
+            let edge_hit = || SendMessageW(surface, WM_NCHITTEST, None, Some(coords)).0;
             let style = GetWindowLongPtrW(root.0, GWL_STYLE);
             let _ = SetWindowLongPtrW(root.0, GWL_STYLE, style | WS_MAXIMIZE.0 as isize);
             assert!(IsZoomed(root.0).as_bool());
             caption.refresh(2.).unwrap();
+            assert_eq!(edge_hit(), HTTRANSPARENT as isize);
             let region = CreateRectRgn(0, 0, 0, 0);
             assert_eq!(GetWindowRgn(ui, region).0, 0);
             let _ = SetWindowLongPtrW(root.0, GWL_STYLE, style);
             caption.refresh(2.).unwrap();
+            assert_eq!(edge_hit(), HTLEFT as isize);
+            caption.set_fullscreen(true);
+            assert_eq!(edge_hit(), HTTRANSPARENT as isize);
+            caption.set_fullscreen(false);
+            caption.refresh(2.).unwrap();
+            assert_eq!(edge_hit(), HTLEFT as isize);
             assert_eq!(GetWindowRgn(ui, region).0, 0);
             let _ = DeleteObject(region.into());
             assert_stable_hover(&caption);
