@@ -1702,6 +1702,24 @@
   },
   {
     "ecosystem": "npm",
+    "name": "kubai-icons-vue",
+    "version": "0.35.2",
+    "license": "MIT",
+    "files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "ecosystem": "npm",
+    "name": "kubai-icons",
+    "version": "0.35.2",
+    "license": "MIT",
+    "files": [
+      "LICENSE"
+    ]
+  },
+  {
+    "ecosystem": "npm",
     "name": "pinia",
     "version": "3.0.4",
     "license": "MIT",

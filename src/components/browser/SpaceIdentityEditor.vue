@@ -4,12 +4,13 @@ import { useBrowser } from "../../stores/browser";
 import Icon from "../common/Icon.vue";
 import SpaceGlyph from "../common/SpaceGlyph.vue";
 import {
-  SPACE_EMOJIS,
-  cleanIcon,
+  SPACE_ICONS,
+  cleanEmoji,
   clearsEmoji,
   fieldState,
   normalized,
   searchEmoji,
+  searchSpaceIcons,
   toggled,
 } from "../../lib/space-icon";
 
@@ -20,29 +21,32 @@ const icon = defineModel<string | undefined>("icon");
 const picking = defineModel<boolean>("picking", { default: false });
 const fieldId = `space-name-${Math.random().toString(36).slice(2, 8)}`;
 const pickerId = `${fieldId}-icons`;
-const field = ref(cleanIcon(icon.value) ?? "");
-const shown = ref<string | undefined>(cleanIcon(icon.value));
+const field = ref(cleanEmoji(icon.value) ?? "");
+const shown = ref<string | undefined>(cleanEmoji(icon.value));
 const query = ref<string>();
 const composing = ref(false);
-const results = computed(() => (query.value ? searchEmoji(query.value).slice(0, 64) : []));
+// Defer the grid until first use, then keep it mounted for the collapse transition.
+const hasOpened = ref(false);
+const presets = computed(() => query.value ? searchSpaceIcons(query.value, b.t) : SPACE_ICONS);
+const results = computed(() => query.value ? searchEmoji(query.value).slice(0, 64 - presets.value.length) : []);
 
-function syncField() {
-  const emoji = cleanIcon(icon.value);
+function syncField(value: string | undefined) {
+  const emoji = cleanEmoji(value);
   field.value = emoji ?? "";
   shown.value = emoji;
   query.value = undefined;
 }
 function toggle() {
+  if (!picking.value) {
+    hasOpened.value = true;
+    syncField(icon.value);
+  }
   picking.value = !picking.value;
-  if (picking.value) syncField();
 }
 function choose(next?: string, close = !next) {
   icon.value = next;
   if (close) picking.value = false;
-  const emoji = cleanIcon(next);
-  field.value = emoji ?? "";
-  shown.value = emoji;
-  query.value = undefined;
+  syncField(next);
 }
 function onInput(event: Event) {
   if (composing.value) return;
@@ -67,14 +71,14 @@ function onInput(event: Event) {
 function onEnter(event: KeyboardEvent) {
   event.preventDefault();
   if (!query.value) return;
-  const first = results.value[0];
-  if (first) choose(first.emoji);
+  if (presets.value.length) choose(presets.value[0]!.id, true);
+  else if (results.value.length) choose(results.value[0]!.emoji);
 }
 function onEsc(event: KeyboardEvent) {
   if (!query.value) return;
   event.preventDefault();
   event.stopPropagation();
-  syncField();
+  syncField(icon.value);
 }
 </script>
 <template>
@@ -90,7 +94,7 @@ function onEsc(event: KeyboardEvent) {
         :title="b.t('选择图标')"
         @click="toggle"
       >
-        <SpaceGlyph v-if="icon" :icon="icon" :size="14" />
+        <SpaceGlyph v-if="icon" :icon="icon" :size="20" />
         <svg v-else viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
           <circle cx="8" cy="8" r="5.2" stroke-dasharray="2.2 1.8" />
         </svg>
@@ -105,9 +109,25 @@ function onEsc(event: KeyboardEvent) {
       />
     </div>
     <div :id="pickerId" class="icon-picker-fold" :inert="!picking" :aria-hidden="!picking">
-      <div class="icon-picker">
-        <div v-if="query" class="icon-grid icon-results" role="listbox" :aria-label="b.t('表情搜索结果')">
-          <p v-if="!results.length" class="icon-empty">{{ b.t('没有找到表情') }}</p>
+      <div v-if="hasOpened" class="icon-picker">
+        <div class="icon-grid" :class="{ 'icon-results': query }" role="group" :aria-label="query ? b.t('图标搜索结果') : b.t('图标')">
+          <p v-if="!presets.length && !results.length" class="icon-empty">{{ b.t('没有找到图标') }}</p>
+          <button v-if="!query" type="button" :title="b.t('无图标')" :aria-label="b.t('无图标')" :aria-pressed="!icon" @click="choose(undefined)">
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.2" stroke-dasharray="2.2 1.8" />
+            </svg>
+          </button>
+          <button
+            v-for="item in presets"
+            :key="item.id"
+            type="button"
+            :title="b.t(item.label)"
+            :aria-label="b.t(item.label)"
+            :aria-pressed="icon === item.id"
+            @click="choose(toggled(item.id, icon), true)"
+          >
+            <SpaceGlyph :icon="item.id" :size="24" />
+          </button>
           <button
             v-for="entry in results"
             :key="entry.emoji"
@@ -119,31 +139,13 @@ function onEsc(event: KeyboardEvent) {
             <SpaceGlyph :icon="entry.emoji" :size="20" />
           </button>
         </div>
-        <div v-else class="icon-grid" role="group" :aria-label="b.t('图标')">
-          <button type="button" :title="b.t('无图标')" :aria-label="b.t('无图标')" :aria-pressed="!icon" @click="choose(undefined)">
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
-              <circle cx="8" cy="8" r="5.2" stroke-dasharray="2.2 1.8" />
-            </svg>
-          </button>
-          <button
-            v-for="item in SPACE_EMOJIS"
-            :key="item.emoji"
-            type="button"
-            :title="b.t(item.label)"
-            :aria-label="b.t(item.label)"
-            :aria-pressed="icon === item.emoji"
-            @click="choose(toggled(item.emoji, icon), true)"
-          >
-            <SpaceGlyph :icon="item.emoji" :size="18" />
-          </button>
-        </div>
         <div class="icon-search">
           <Icon name="search" :size="14" />
           <input
             :value="field"
             type="text"
-            :aria-label="b.t('搜索或输入表情')"
-            :placeholder="b.t('搜索或输入表情')"
+            :aria-label="b.t('搜索图标或输入表情')"
+            :placeholder="b.t('搜索图标或输入表情')"
             autocomplete="off"
             spellcheck="false"
             @input="onInput"

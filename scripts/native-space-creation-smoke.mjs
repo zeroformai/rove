@@ -90,7 +90,7 @@ try {
 
   await ui.getByRole('button', { name: '浏览器菜单', exact: true }).click();
   const menu = popup.getByRole('menu', { name: '浏览器菜单', exact: true });
-  await expect(menu.getByRole('group', { name: '新建' }).getByRole('menuitem')).toHaveCount(3);
+  await expect(menu.getByRole('group', { name: '新建' }).getByRole('menuitem')).toHaveCount(4);
   await expect(menu.getByRole('menuitem', { name: '下载', exact: true })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: '设置', exact: true })).toBeVisible();
   await expect(ui.getByRole('menu')).toHaveCount(0);
@@ -169,11 +169,12 @@ try {
   await ui.getByRole('button', { name: '关闭主题', exact: true }).click();
   await ui.screenshot({ path: join(output, 'creation-page.png') });
   await ui.getByRole('button', { name: '创建 Space', exact: true }).click();
-  await expect(ui.locator('.sidebar-header .space-name')).toHaveText('📖原生研究空间');
+  await expect(ui.locator('.sidebar-header .space-name')).toHaveText('原生研究空间');
+  await expect(ui.locator('.sidebar-header .space-name .kubai-icon-book')).toBeVisible();
   const created = (await state()).spaces.find(s => s.name === '原生研究空间');
   assert.equal((await state()).spaces.length, before.spaces.length + 1);
   assert.equal((await state()).activeSpace, created.id);
-  assert.equal(created.icon, '📖');
+  assert.equal(created.icon, 'kubai:book');
   assert.equal(typeof created.hue, 'number');
   assert.equal(typeof created.hue2, 'number');
   await ui.getByRole('button', { name: '浏览器菜单', exact: true }).click();
@@ -182,7 +183,8 @@ try {
   await expect(ui.locator('.sidebar-header .space-name')).toHaveText('Personal');
   await ui.getByRole('button', { name: '浏览器菜单', exact: true }).click();
   await popup.getByRole('menuitem', { name: '工作区 原生研究空间', exact: true }).click();
-  await expect(ui.locator('.sidebar-header .space-name')).toHaveText('📖原生研究空间');
+  await expect(ui.locator('.sidebar-header .space-name')).toHaveText('原生研究空间');
+  await expect(ui.locator('.sidebar-header .space-name .kubai-icon-book')).toBeVisible();
   await waitFor(async () => (await state()).activeSpace === created.id, 'new Space selected before exit');
   checks.push('命令面板的新 Space 也进入创建页；名称、图标和主题经原生 IPC 创建且自动切换');
   console.log(checks.at(-1));
@@ -195,7 +197,8 @@ try {
     } catch { return true; }
   }, 'old renderer shutdown');
   await launch();
-  await expect(ui.locator('.sidebar-header .space-name')).toHaveText('📖原生研究空间');
+  await expect(ui.locator('.sidebar-header .space-name')).toHaveText('原生研究空间');
+  await expect(ui.locator('.sidebar-header .space-name .kubai-icon-book')).toBeVisible();
   assert.deepEqual((await state()).spaces.find(s => s.id === created.id), created);
   await openFromMenu();
   await ui.getByRole('button', { name: '取消', exact: true }).click();

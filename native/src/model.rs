@@ -100,7 +100,7 @@ pub struct Space {
     /// restores it instead of the space's first tab; absent in an older session.
     #[serde(default, rename = "activeTab", skip_serializing_if = "Option::is_none")]
     pub active_tab: Option<String>,
-    /// One emoji, shown beside the name and in the switcher.
+    /// Kubai preset ID or a custom emoji, shown beside the name and in the switcher.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
 }

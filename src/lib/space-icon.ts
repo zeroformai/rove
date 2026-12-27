@@ -1,12 +1,7 @@
-// Space icons follow Zigzag's icon picker, using emoji throughout: a short
-// grid, or any emoji found by Unicode's name. Copyright 2026 Zigao Wang,
-// Apache-2.0. Names come from Unicode emoji-test.
+// Custom emoji search adapted from Zigzag's icon picker. Copyright 2026
+// Zigao Wang, Apache-2.0. Names come from Unicode emoji-test.
 import rawEmoji from "./emoji-index.json" with { type: "json" };
 
-export interface SpaceEmoji {
-  emoji: string;
-  label: string;
-}
 export interface EmojiEntry {
   emoji: string;
   name: string;
@@ -18,56 +13,71 @@ export type FieldState =
   | { type: "emoji"; emoji: string }
   | { type: "search"; text: string };
 
-/** Enough to tell work, study, money and the rest apart at a glance. */
-export const SPACE_EMOJIS: SpaceEmoji[] = [
-  { emoji: "⭐️", label: "星" },
-  { emoji: "❤️", label: "心" },
-  { emoji: "⚡️", label: "闪电" },
-  { emoji: "🔥", label: "火焰" },
-  { emoji: "🍃", label: "叶子" },
-  { emoji: "🌙", label: "月亮" },
-  { emoji: "☀️", label: "太阳" },
-  { emoji: "✨", label: "闪光" },
-  { emoji: "🏠", label: "家" },
-  { emoji: "💼", label: "公文包" },
-  { emoji: "🏢", label: "建筑" },
-  { emoji: "🎓", label: "学业" },
-  { emoji: "📖", label: "书" },
-  { emoji: "🔖", label: "书签" },
-  { emoji: "📰", label: "报纸" },
-  { emoji: "💡", label: "点子" },
-  { emoji: "💻", label: "代码" },
-  { emoji: "⌨️", label: "终端" },
-  { emoji: "🔨", label: "工具" },
-  { emoji: "🔧", label: "维修" },
-  { emoji: "🖌️", label: "画笔" },
-  { emoji: "🎨", label: "调色" },
-  { emoji: "📷", label: "相机" },
-  { emoji: "🎬", label: "影片" },
-  { emoji: "🎵", label: "音乐" },
-  { emoji: "🎮", label: "游戏" },
-  { emoji: "🏃", label: "运动" },
-  { emoji: "✈️", label: "飞机" },
-  { emoji: "🚗", label: "汽车" },
-  { emoji: "🗺️", label: "地图" },
-  { emoji: "🌍", label: "地球" },
-  { emoji: "☁️", label: "云" },
-  { emoji: "🛒", label: "购物" },
-  { emoji: "👜", label: "袋子" },
-  { emoji: "💳", label: "银行卡" },
-  { emoji: "📊", label: "图表" },
-  { emoji: "✉️", label: "邮件" },
-  { emoji: "💬", label: "聊天" },
-  { emoji: "👥", label: "朋友" },
-  { emoji: "📅", label: "日历" },
-  { emoji: "✅", label: "完成" },
-  { emoji: "🧠", label: "思考" },
-  { emoji: "☕", label: "咖啡" },
-  { emoji: "🍴", label: "餐饮" },
-  { emoji: "🐾", label: "宠物" },
-  { emoji: "🚩", label: "旗帜" },
-  { emoji: "🔒", label: "锁定" },
-];
+// IDs are stored in the session. Keep the SVG modules out of the startup bundle.
+export const SPACE_ICONS = [
+  { id: "kubai:star", label: "星", color: "#e5a113", keywords: "favorite 收藏" },
+  { id: "kubai:heart", label: "心", color: "#ed527a", keywords: "love 喜欢" },
+  { id: "kubai:zap", label: "闪电", color: "#f0a111", keywords: "lightning" },
+  { id: "kubai:flame", label: "火焰", color: "#f65a36", keywords: "fire" },
+  { id: "kubai:leaf", label: "叶子", color: "#42ab62", keywords: "nature 自然" },
+  { id: "kubai:moon", label: "月亮", color: "#8373dd", keywords: "night 夜晚" },
+  { id: "kubai:sun", label: "太阳", color: "#f0a111", keywords: "weather 天气" },
+  { id: "kubai:sparkles", label: "闪光", color: "#9961e5", keywords: "magic" },
+  { id: "kubai:home", label: "家", color: "#e67d46", keywords: "house" },
+  { id: "kubai:briefcase", label: "公文包", color: "#b5794e", keywords: "work job office 工作" },
+  { id: "kubai:building", label: "建筑", color: "#5982bf", keywords: "office 公司" },
+  { id: "kubai:graduation-cap", label: "学业", color: "#546ad2", keywords: "study school university 学习 学校" },
+  { id: "kubai:book", label: "书", color: "#3981e2", keywords: "read 阅读" },
+  { id: "kubai:bookmark", label: "书签", color: "#e95268", keywords: "favorite 收藏" },
+  { id: "kubai:newspaper", label: "报纸", color: "#7487a2", keywords: "news 新闻" },
+  { id: "kubai:lightbulb", label: "点子", color: "#e5a113", keywords: "idea 灵感" },
+  { id: "kubai:laptop", label: "代码", color: "#4c83da", keywords: "code computer 电脑 编程" },
+  { id: "kubai:terminal", label: "终端", color: "#627393", keywords: "shell command 命令行" },
+  { id: "kubai:hammer", label: "工具", color: "#c57b47", keywords: "tools" },
+  { id: "kubai:wrench", label: "维修", color: "#5587b7", keywords: "repair" },
+  { id: "kubai:paintbrush", label: "画笔", color: "#995bde", keywords: "art 绘画" },
+  { id: "kubai:palette", label: "调色", color: "#ed6690", keywords: "design art 设计" },
+  { id: "kubai:camera", label: "相机", color: "#637799", keywords: "photo 摄影" },
+  { id: "kubai:clapperboard", label: "影片", color: "#6f66b1", keywords: "film movie video 电影 视频" },
+  { id: "kubai:music", label: "音乐", color: "#d95292", keywords: "song 歌曲" },
+  { id: "kubai:gamepad", label: "游戏", color: "#8661d6", keywords: "gaming" },
+  { id: "kubai:running-shoe", label: "运动", color: "#24a88e", keywords: "sport sports fitness 跑步" },
+  { id: "kubai:plane", label: "飞机", color: "#358be3", keywords: "travel flight 旅行" },
+  { id: "kubai:car", label: "汽车", color: "#e6504e", keywords: "drive" },
+  { id: "kubai:map", label: "地图", color: "#49ab81", keywords: "travel 旅行" },
+  { id: "kubai:globe", label: "地球", color: "#218bc4", keywords: "earth world internet 世界" },
+  { id: "kubai:cloud", label: "云", color: "#5f9ee2", keywords: "weather 天气" },
+  { id: "kubai:shopping-cart", label: "购物", color: "#3593d8", keywords: "shop" },
+  { id: "kubai:shopping-bag", label: "袋子", color: "#e76698", keywords: "shop" },
+  { id: "kubai:credit-card", label: "银行卡", color: "#7167d8", keywords: "money 支付" },
+  { id: "kubai:chart-bar", label: "图表", color: "#279e82", keywords: "data 数据" },
+  { id: "kubai:mail", label: "邮件", color: "#358be3", keywords: "email" },
+  { id: "kubai:message-circle", label: "聊天", color: "#34ae77", keywords: "chat 聊天" },
+  { id: "kubai:users", label: "朋友", color: "#5878d5", keywords: "friends people 社交" },
+  { id: "kubai:calendar", label: "日历", color: "#e45760", keywords: "date schedule 日程" },
+  { id: "kubai:circle-check", label: "完成", color: "#32ab76", keywords: "done todo 完成" },
+  { id: "kubai:brain", label: "思考", color: "#e171a2", keywords: "thinking" },
+  { id: "kubai:coffee", label: "咖啡", color: "#b3724e", keywords: "cafe" },
+  { id: "kubai:utensils", label: "餐饮", color: "#df8140", keywords: "food dining 美食" },
+  { id: "kubai:paw", label: "宠物", color: "#c38a57", keywords: "pets" },
+  { id: "kubai:flag", label: "旗帜", color: "#ed5359", keywords: "goal 目标" },
+  { id: "kubai:lock", label: "锁定", color: "#d19a38", keywords: "private secure 隐私" },
+] as const;
+
+export type SpaceIconId = typeof SPACE_ICONS[number]["id"];
+const presetIds = new Set<string>(SPACE_ICONS.map(item => item.id));
+
+export function isSpacePreset(value: string): value is SpaceIconId {
+  return presetIds.has(value);
+}
+
+export function searchSpaceIcons(text: string, translate: (label: string) => string) {
+  const query = normalized(text);
+  if (!query) return [];
+  return SPACE_ICONS.filter(({ id, label, keywords }) =>
+    normalized([id.slice("kubai:".length), label, translate(label), keywords].join(" ")).includes(query),
+  );
+}
 
 /** Everyday words whose Unicode names don't say them. From Zigzag's EmojiSearch. */
 const KEYWORDS: Record<string, string[]> = {
@@ -218,18 +228,23 @@ export function fieldState(text: string, shown?: string): FieldState {
   return { type: "search", text: typed };
 }
 
-/** Clicking the chosen emoji again clears it. */
-export function toggled(emoji: string, selected?: string): string | undefined {
-  return emoji === selected ? undefined : emoji;
+/** Clicking the chosen icon again clears it. */
+export function toggled(icon: string, selected?: string): string | undefined {
+  return icon === selected ? undefined : icon;
 }
 
 /** Deleting the emoji in the field clears the icon. */
 export function clearsEmoji(text: string, selected?: string): boolean {
-  return text === "" && cleanIcon(selected) !== undefined;
+  return text === "" && cleanEmoji(selected) !== undefined;
 }
 
-/** A stored icon is one emoji grapheme. */
 export function cleanIcon(value: unknown): string | undefined {
+  if (typeof value === "string" && isSpacePreset(value.trim())) return value.trim();
+  return cleanEmoji(value);
+}
+
+/** Only emoji belong in the text field. Never show a preset ID as a query. */
+export function cleanEmoji(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const text = value.trim();
   if (!text || [...text].length > 48) return undefined;

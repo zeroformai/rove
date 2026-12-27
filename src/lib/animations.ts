@@ -15,7 +15,7 @@ export const animationGroups = [
     ["spaceScroll", "侧栏滚动时淡化和模糊"],
     ["spaceTheme", "主题面板弹出"],
     ["spaceEffects", "主题效果展开与收起"],
-    ["spaceIcons", "工作区图标选择器展开与收起"],
+    ["spaceIcons", "工作区图标与选择器动画"],
   ]],
   ["标签页与拖放", [
     ["tabSwitch", "切换标签页"],

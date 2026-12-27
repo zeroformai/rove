@@ -45,6 +45,7 @@ Versions are fixed in package-lock.json and native/Cargo.lock. This list disting
 | Dependency | License |
 |---|---|
 | Vue 3, Pinia, Vite, @vitejs/plugin-vue, vue-tsc, Vitest | MIT |
+| [kubai-icons-vue and kubai-icons](https://github.com/kubai087/kubai-icons) | MIT |
 | TypeScript, Playwright | Apache-2.0 |
 | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) | MIT |
 | Rust winit, wry | Apache-2.0 |

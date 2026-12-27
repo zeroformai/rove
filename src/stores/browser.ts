@@ -1291,6 +1291,9 @@ export const useBrowser = defineStore("browser", () => {
   function receivePopup(patch: Record<string, unknown>) {
     receivingPopup = true;
     for (const [key, value] of Object.entries(patch)) {
+      // Only the shell edits an open creation draft. Replacing it with its IPC
+      // echo would remount the form on every name, icon or theme change.
+      if (key === "spaceCreation" && !popupWindow && spaceCreation.value && value) continue;
       if (key in popupFields) (popupFields[key as keyof typeof popupFields] as { value: unknown }).value = value ?? undefined;
     }
     receivingPopup = false;

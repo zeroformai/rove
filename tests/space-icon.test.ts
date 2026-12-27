@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  SPACE_EMOJIS,
+  SPACE_ICONS,
+  cleanEmoji,
+  searchSpaceIcons,
   cleanIcon,
   clearsEmoji,
   emojiIndex,
@@ -74,8 +76,26 @@ describe("space icons", () => {
     expect(lastEmoji("1️⃣")).toBe("1️⃣");
   });
 
+  it("stores only known Kubai presets and keeps their IDs out of the search field", () => {
+    expect(new Set(SPACE_ICONS.map(item => item.id)).size).toBe(47);
+    for (const { id } of SPACE_ICONS) {
+      expect(cleanIcon(id)).toBe(id);
+      expect(cleanEmoji(id)).toBeUndefined();
+      expect(clearsEmoji("", id)).toBe(false);
+      expect(toggled(id, id)).toBeUndefined();
+    }
+    expect(cleanIcon("kubai:missing")).toBeUndefined();
+    expect(cleanIcon("kubai:../star")).toBeUndefined();
+  });
+
+  it("finds presets by name, translated label or keyword", () => {
+    const first = (text: string) => searchSpaceIcons(text, label => label === "书" ? "書" : label)[0]?.id;
+    expect(first("書")).toBe("kubai:book");
+    expect(first("工作")).toBe("kubai:briefcase");
+    expect(first(" Credit  Card ")).toBe("kubai:credit-card");
+  });
+
   it("stores one emoji, and clicking it again or emptying the field clears it", () => {
-    expect(SPACE_EMOJIS.every((item) => cleanIcon(item.emoji) === item.emoji)).toBe(true);
     expect(toggled("⭐", "⭐")).toBeUndefined();
     expect(toggled("⭐", "❤️")).toBe("⭐");
     expect(clearsEmoji("", "🚀")).toBe(true);
