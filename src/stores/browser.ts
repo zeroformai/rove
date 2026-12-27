@@ -60,6 +60,7 @@ export const useBrowser = defineStore("browser", () => {
   const contextMenuBackdrops = shallowRef<ContextMenuBackdrop[]>([]);
   let contextMenuBackdropTicket = 0;
   const popupArea = ref<Rect>({ x: 240, y: 32, width: 1032, height: 780 });
+  const commandAnchor = ref<Rect>();
   const permissionPrompt = ref<PermissionPrompt>();
   const permissionTabs = ref(new Set<string>());
   const permissionRules = ref<PermissionRule[]>([]);
@@ -1300,7 +1301,7 @@ export const useBrowser = defineStore("browser", () => {
       if (sidebarMenu || pageMenu) send({ type: "captureContextMenuBackdrop", ticket });
     });
   }
-  const popupFields = { commandOpen, commandMode, commandTabId, deskOpen, settingsOpen, browserMenuOpen, browserMenuAnchor, spaceCreation, spaceEditor, spaceThemeRect, spaceIconRect, contextMenu, popupArea, splitControls, hoverPreview, previewTarget, previewAnimationDone, error, downloadsOpen, extensionMenuAnchor };
+  const popupFields = { commandOpen, commandMode, commandTabId, commandAnchor, deskOpen, settingsOpen, browserMenuOpen, browserMenuAnchor, spaceCreation, spaceEditor, spaceThemeRect, spaceIconRect, contextMenu, popupArea, splitControls, hoverPreview, previewTarget, previewAnimationDone, error, downloadsOpen, extensionMenuAnchor };
   function receivePopup(patch: Record<string, unknown>) {
     receivingPopup = true;
     for (const [key, value] of Object.entries(patch)) {
@@ -1376,6 +1377,7 @@ export const useBrowser = defineStore("browser", () => {
     pageContextMenu,
     contextMenuBackdrops,
     popupArea,
+    commandAnchor,
     permissionPrompt,
     permissionTabs,
     permissionRules,

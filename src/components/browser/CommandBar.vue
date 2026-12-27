@@ -33,9 +33,24 @@ let previous: HTMLElement | null = null,
   suggestTimer: ReturnType<typeof setTimeout>,
   typedBeforeScope = "",
   pointer: { x: number; y: number } | undefined;
-const currentUrl = computed(() => (
+const currentTab = computed(() => (
   b.commandTabId ? b.state.tabs.find((tab) => tab.id === b.commandTabId) : b.peek ?? b.active
-)?.url || "");
+));
+const currentUrl = computed(() => currentTab.value?.url || "");
+const editingAddress = computed(() => b.commandMode === "edit");
+const editStyle = computed(() => {
+  if (!editingAddress.value || !b.commandAnchor) return;
+  const bar = b.commandAnchor, area = b.popupArea;
+  return {
+    left: area.x + "px", top: bar.y + "px", width: area.width + "px",
+    height: Math.max(0, area.y + area.height - bar.y) + "px",
+    "--edit-left": Math.max(0, bar.x - area.x) + "px",
+    "--edit-width": bar.width + "px",
+    "--edit-line": bar.height + "px",
+  };
+});
+const currentPage = computed(() => editingAddress.value && !scope.value &&
+  typed.value === currentUrl.value && /^https?:\/\//i.test(currentUrl.value));
 const hinted = computed(() => scope.value ? undefined : matchSite(typed.value));
 const suffix = computed(() => {
   const match = completion.value;
@@ -48,8 +63,17 @@ const kept = computed(() => keptCompletionSites([
   ...(b.state.pins || []).map((item) => item.url),
 ]));
 const foundCompletion = computed(() => completionFromSites(typed.value, b.commandHistory, kept.value));
-const results = computed(() => {
+const results = computed<CommandRow[]>(() => {
   if (scope.value) return scopedResults(scope.value, typed.value, b.suggestions, b.commandHistory);
+  if (currentPage.value) {
+    const url = currentUrl.value, label = displayUrl(url);
+    return [
+      { kind: { type: "open", url }, title: currentTab.value?.title || label, detail: label,
+        icon: "globe", action: "", key: "current-page" },
+      { kind: { type: "search", query: label }, title: label, detail: "",
+        icon: "search", action: "", key: "search-address" },
+    ];
+  }
   const editing = b.commandMode === "edit" && typed.value === currentUrl.value;
   const results = rankCommands(typed.value, { state: b.state, recent: b.recent, history: b.commandHistory, suggestions: b.suggestions, editingCurrent: editing });
   const ranked = b.inPrivate ? results.filter(({ kind }) => kind.type !== "action" ||
@@ -159,7 +183,7 @@ function open(url: string) {
 }
 function run(index = selected.value) {
   const item = results.value[index];
-  if (!item) {
+  if (!item || (currentPage.value && index === 0)) {
     if (b.commandMode === "edit" && typed.value === currentUrl.value) b.send({ type: "reload", id: b.commandTabId });
     b.commandOpen = false;
     return;
@@ -221,7 +245,7 @@ watch(() => b.commandOpen, async (open) => {
     selected.value = 0;
     refreshRemote();
     await nextTick();
-    field.value?.focus();
+    field.value?.focus({ preventScroll: true });
     field.value?.select();
   } else {
     b.resetCommandHistory();
@@ -243,17 +267,21 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <Transition name="panel" :css="b.animationOn('command')"
+  <Teleport to="body" :disabled="!editingAddress">
+  <Transition :name="editingAddress ? 'address-panel' : 'panel'" :css="b.animationOn('command')"
     ><div
       v-if="b.commandOpen"
       class="command-scrim"
+      :class="{ 'edit-command': editingAddress }"
+      :style="editStyle"
       data-presented="true"
       @pointerdown.self="b.commandOpen = false"
       @keydown="key"
     >
       <section ref="panel" class="command-panel" role="dialog" aria-modal="true" :aria-label="b.t('搜索或输入地址')">
         <div class="command-input">
-          <Icon v-if="!scope" :name="b.inPrivate ? 'shield' : 'search'" :size="18" />
+          <Favicon v-if="currentPage && !b.inPrivate" :url="currentUrl" :favicon="currentTab?.favicon" />
+          <Icon v-else-if="!scope" :name="b.inPrivate ? 'shield' : 'search'" :size="18" />
           <span v-if="scope" class="command-chip">{{ scope.name }}</span>
           <span class="command-field">
             <span class="command-ghost" aria-hidden="true">{{ typed }}<span>{{ suffix }}</span></span>
@@ -274,6 +302,10 @@ onBeforeUnmount(() => {
             />
           </span>
           <span v-if="hinted" class="command-hint">Search {{ hinted.name }} <kbd>Tab</kbd></span>
+          <button v-else-if="editingAddress" type="button" class="icon-button command-close"
+            :aria-label="b.t('关闭')" title="Esc" @click="b.commandOpen = false">
+            <Icon name="close" :size="17" />
+          </button>
           <kbd v-else>Esc</kbd>
         </div>
         <div id="command-results" class="command-results" role="listbox" :style="{ '--result-count': results.length }">
@@ -288,7 +320,7 @@ onBeforeUnmount(() => {
             @pointermove="point($event, index)"
             @click="run(index)"
           >
-            <SpaceGlyph v-if="item.glyph" :icon="item.glyph" :size="16" /><Favicon v-else-if="rowUrls[index]" :url="rowUrls[index]" /><Icon v-else :name="item.icon" :size="18" />
+            <SpaceGlyph v-if="item.glyph" :icon="item.glyph" :size="16" /><Favicon v-else-if="rowUrls[index]" :url="rowUrls[index]" :favicon="currentPage ? currentTab?.favicon : undefined" /><Icon v-else :name="item.icon" :size="18" />
             <span class="result-title">{{ item.kind.type === 'action' && item.kind.id === 'history-open' ? b.t(item.title) : item.title }}</span>
             <span class="result-detail">{{ item.kind.type === 'note' ? b.t(item.detail) : item.detail }}</span>
             <span v-if="index === selected && item.action" class="result-action">{{ item.action }} <kbd>↵</kbd></span>
@@ -298,4 +330,5 @@ onBeforeUnmount(() => {
       </section>
     </div></Transition
   >
+  </Teleport>
 </template>

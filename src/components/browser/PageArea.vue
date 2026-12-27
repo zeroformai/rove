@@ -162,6 +162,26 @@ function slotRect(e: HTMLElement) {
   const frame = other.value ? e.parentElement! : container.value!;
   return pageClip(e.getBoundingClientRect(), frame.getBoundingClientRect(), getComputedStyle(frame));
 }
+// The native popup has its own document. Send the actual address position,
+// including changes from split panes, pinned extensions and the sidebar.
+function positionCommand() {
+  if (b.commandMode !== "edit") return;
+  const pane = other.value && b.commandTabId === other.value.id ? rightPane.value : leftPane.value;
+  const bar = pane?.querySelector(".address-bar")?.getBoundingClientRect();
+  if (!pane || !bar) return;
+  const bounds = pane.getBoundingClientRect();
+  // Expand toward the navigation buttons on small panes, keeping window
+  // controls and the action group to the right of the address unobstructed.
+  const right = Math.min(bar.right + 2, bounds.right - 8);
+  const x = Math.max(bounds.left + 8, Math.min(bar.left - 2, right - 320));
+  const width = Math.max(0, right - x);
+  const height = 46;
+  const y = Math.max(2, bar.top + (bar.height - height) / 2);
+  const prev = b.commandAnchor;
+  if (!prev || x !== prev.x || y !== prev.y || width !== prev.width)
+    b.commandAnchor = { x, y, width, height };
+}
+watch([() => b.commandOpen, () => b.commandMode, () => b.commandTabId], positionCommand, { flush: "sync" });
 function layout() {
   // Native sidebar capture owns the HWNDs and renderer viewports. Feedback
   // changes only the shell; sending its intermediate bounds back creates a loop.
@@ -173,7 +193,8 @@ function layout() {
   }
   if (b.splitControls) positionSplitControls();
   const card = container.value.getBoundingClientRect();
-  // Find, Peek and the command overlay are anchored to the web content, below the toolbar.
+  if (b.commandOpen) positionCommand();
+  // Find, Peek and the new-tab command overlay start below the toolbar.
   const top = primary.value.getBoundingClientRect().top;
   const popup = { x: card.x + container.value.clientLeft, y: top, width: container.value.clientWidth,
     height: Math.max(0, card.bottom - container.value.clientTop - top) };
@@ -243,6 +264,7 @@ watch(
   [
     () => b.active?.id,
     () => b.active?.splitWith,
+    () => b.pinnedExtensions.length,
     () => b.sidebarResizing,
     () => b.linux && b.findOpen,
     preferredRatio,

@@ -48,7 +48,7 @@ try{
   const first=await site('/first');await first.waitForSelector('h1');
   await first.evaluate(()=>scrollTo(0,240));
   await checkCommand(ui,[first],'page',{output,waitFor});
-  checks.push('单页：独立透明WebView，入场动画存在，无整页背景截图，浮窗位于网页中央，DOM/滚动/可见性不变，Esc关闭恢复网页焦点');
+  checks.push('编辑地址时输入行对齐顶部地址栏，建议向下展开，网页内容和滚动位置不变，Esc 关闭后恢复网页焦点');
   await checkCommandHandoff(ui,first,{waitFor});
   checks.push('不依赖背景解码；快速重开和关闭正常；Ctrl+T和点击外侧关闭不创建空白页');
   const firstId=await ui.getByRole('tab',{selected:true}).getAttribute('data-tab-id');

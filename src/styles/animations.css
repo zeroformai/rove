@@ -76,6 +76,28 @@ html[data-reduce-motion="true"] :is(.bubble-enter-active, .bubble-leave-active) 
 .panel-leave-to .command-panel {
   transform: translateY(-6px) scale(0.985);
 }
+/* Keep the selected URL still while the panel grows down from the address row. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]) .edit-command:is(.address-panel-enter-active, .address-panel-leave-active) {
+    --expand-time: 240ms;
+    transition: opacity var(--expand-time) var(--ease-out);
+  }
+  :root:not([data-reduce-motion="true"]) .edit-command.address-panel-leave-active {
+    --expand-time: 145ms;
+    pointer-events: none;
+  }
+  :root:not([data-reduce-motion="true"]) :is(.address-panel-enter-from, .address-panel-leave-to) { opacity: 0; }
+  :root:not([data-reduce-motion="true"]) .edit-command:is(.address-panel-enter-active, .address-panel-leave-active) .command-results {
+    transition: height var(--expand-time) var(--ease-out), padding-bottom var(--expand-time) var(--ease-out),
+      opacity var(--motion-selection) ease-out, transform var(--expand-time) var(--ease-out);
+  }
+  :root:not([data-reduce-motion="true"]) .edit-command:is(.address-panel-enter-from, .address-panel-leave-to) .command-results {
+    height: 0;
+    padding-bottom: 0;
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
 .desk-enter-active,
 .desk-leave-active {
   transition: opacity var(--motion-large) var(--ease-out);

@@ -1500,6 +1500,10 @@ html[data-reduce-motion="true"] .find-enter-active { animation-duration: 80ms; }
 html[data-reduce-motion="true"] .find-leave-active { animation-duration: 80ms; }
 html[data-reduce-motion="true"] .find-enter-active .find-bar-surface,
 html[data-reduce-motion="true"] .find-leave-active .find-bar-surface { animation: none; }
+.page-area > .command-scrim:not(.edit-command) {
+  /* Match the native popup's content bounds and keep the address field reachable. */
+  top: var(--titlebar-height);
+}
 .command-scrim {
   position: absolute;
   inset: 0;
@@ -1526,6 +1530,57 @@ html[data-reduce-motion="true"] .find-leave-active .find-bar-surface { animation
   box-shadow: 0 3px 16px var(--panel-shadow);
   overflow: hidden;
 }
+/* The address editor covers its trigger. New-tab commands keep the centered layout. */
+.command-scrim.edit-command {
+  position: fixed;
+  inset: auto;
+  --command-top: 0px;
+  --command-row: 34px;
+  justify-content: flex-start;
+  border-radius: 7px;
+  background: rgb(0 0 0 / 0.09);
+}
+.edit-command .command-panel {
+  margin-left: var(--edit-left, 8px);
+  width: min(var(--edit-width, 100%), 100% - var(--edit-left, 8px) - 6px);
+  max-height: calc(100% - 12px);
+  border-radius: 13px;
+  box-shadow: 0 8px 24px var(--panel-shadow), 0 2px 6px rgb(0 0 0 / 0.09);
+}
+.edit-command .command-input {
+  height: calc(var(--edit-line, 46px) - 2px);
+  padding: 0 10px 0 16px;
+  gap: 10px;
+  border: 0;
+}
+.edit-command .command-input > .favicon,
+.edit-command .command-input > svg,
+.edit-command .command-result > :is(.favicon, svg) {
+  width: 16px;
+  height: 16px;
+}
+.edit-command :is(.command-field input, .command-ghost) {
+  font-size: 15px;
+  line-height: calc(var(--edit-line, 46px) - 2px);
+}
+.edit-command .command-results {
+  --result-padding: 8px;
+  padding-top: 0;
+}
+.edit-command .command-result {
+  padding: 0 8px;
+  gap: 10px;
+  border-radius: 8px;
+}
+.edit-command .result-title:has(+ .result-detail:empty) {
+  max-width: 100%;
+}
+.edit-command .command-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+.edit-command .command-hint { max-width: 38%; overflow: hidden; white-space: nowrap; }
 .command-input {
   height: 56px;
   flex-shrink: 0;
