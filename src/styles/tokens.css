@@ -37,14 +37,13 @@
   --icon-gap: 8px;
   --row-inset: 6px;
   --favorite-height: 36px;
-  --toolbar-button: 26px;
-  --address-height: 30px;
+  --toolbar-button: 36px;
   --bottom-height: 34px;
-  --titlebar-height: 32px;
+  --titlebar-height: 44px;
   /* Restored native windows reserve this strip for resizing. Maximized and the UI preview stay at 0. */
   --chrome-inset: 0px;
   --titlebar-block: calc(var(--titlebar-height) + var(--chrome-inset));
-  --card-inset: 8px;
+  --card-inset: 4px;
   --radius-small: 4px;
   --radius-control: 6px;
   --radius-field: 8px;

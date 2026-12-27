@@ -65,6 +65,7 @@ export const useBrowser = defineStore("browser", () => {
   const permissionRules = ref<PermissionRule[]>([]);
   const splitResize = ref<{ id: string; other: string; ratio: number; resizing: boolean; preferredRatio?: number }>();
   const splitHovered = ref(false);
+  const windowMaximized = ref(false);
   const touchpadDown = ref<boolean>();
   const splitClick = ref(0);
   const splitControls = ref<{ x: number; y: number; gap: number; id: string; other: string }>();
@@ -247,6 +248,7 @@ export const useBrowser = defineStore("browser", () => {
     asleep = ref<Record<string, boolean>>({}),
     zoomNotice = ref<{ ticket: number; factor: number } | null>(null),
     actionToast = ref<{ ticket: number; message: string; action?: string } | null>(null),
+    copyResult = ref<{ requestId: string; ok: boolean }>(),
     /** Whether an undoable close batch is recent enough for the sidebar Undo. */
     undoAvailable = ref(false),
     downloads = ref<DownloadItem[]>([]),
@@ -653,7 +655,9 @@ export const useBrowser = defineStore("browser", () => {
         }
         window.ipc!.postMessage(JSON.stringify(c));
       }
-      else if (c.type === "historyPage") {
+      else if (c.type === "window" && c.action === "maximize") {
+        windowMaximized.value = !windowMaximized.value;
+      } else if (c.type === "historyPage") {
         previewHistoryPage(String(c.ticket), c as Command & HistoryQuery);
       } else if (c.type === "historyEdit") {
         previewHistoryEdit(String(c.ticket), c.change as HistoryEdit);
@@ -1015,6 +1019,14 @@ export const useBrowser = defineStore("browser", () => {
     if (native && !popupWindow) send({ type: "downloadsPanel", open });
   });
   window.__ERA_RECEIVE__ = (e) => {
+    if (e.type === "windowState" && typeof e.maximized === "boolean") {
+      windowMaximized.value = e.maximized;
+      return;
+    }
+    if (e.type === "copyResult" && e.requestId && typeof e.ok === "boolean") {
+      copyResult.value = { requestId: e.requestId, ok: e.ok };
+      return;
+    }
     if (e.type === "touchpadContact" && typeof e.down === "boolean") {
       touchpadDown.value = e.down;
       return;
@@ -1343,6 +1355,7 @@ export const useBrowser = defineStore("browser", () => {
   }
   return {
     inPrivate,
+    windowMaximized,
     canOutputPage, pageOutputShortcut, outputPage,
     canScreenshot, screenshot, screenshotPreview,
     canReadAloud, readAloudLabel, toggleReadAloud, stopReadAloud,
@@ -1457,6 +1470,7 @@ export const useBrowser = defineStore("browser", () => {
     zoom,
     toggleMute,
     actionToast,
+    copyResult,
     notify,
     dismissToast,
     undoAvailable,

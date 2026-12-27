@@ -80,7 +80,7 @@ test("spaces, dark mode, pinning and split container", async ({ page }) => {
   await field.fill("https://example.org/");
   await field.press("Enter");
   await expect(right.locator(".address-field")).toHaveText("example.org");
-  await expect(left.locator(".address-field")).toHaveText("github.com");
+  await expect(left.locator(".address-field")).toHaveText("github.com / GitHub");
   await page.getByRole("button", { name: "固定分屏组合" }).click();
   await expect(page.locator(".pinned-tabs .tab-row.selected")).toHaveCount(1);
   await expect(page.locator("iframe")).toHaveCount(0);
@@ -116,7 +116,7 @@ test("split swap shortcut is unbound until recorded and swaps an active split on
   const left = page.getByRole("region", { name: "左侧窗格" }).locator(".address-field");
   const right = page.getByRole("region", { name: "右侧窗格" }).locator(".address-field");
   await page.keyboard.press("Control+Shift+y");
-  await expect(left).toHaveText("github.com");
+  await expect(left).toHaveText("github.com / GitHub");
   await page.keyboard.press("Control+Comma");
   await page.getByRole("button", { name: "快捷键", exact: true }).click();
   const binding = page.getByRole("button", { name: "修改快捷键：对调左右分屏", exact: true });
@@ -127,14 +127,14 @@ test("split swap shortcut is unbound until recorded and swaps an active split on
 
   await page.keyboard.press("Control+w");
   await page.getByRole("tab", { name: /GitHub \/ Wikipedia/ }).click();
-  await expect(left).toHaveText("github.com");
+  await expect(left).toHaveText("github.com / GitHub");
   await page.keyboard.down("Control");
   await page.keyboard.down("Shift");
   await page.keyboard.down("y");
-  await expect(left).toHaveText("en.wikipedia.org");
+  await expect(left).toHaveText("en.wikipedia.org / Wikipedia");
   await page.keyboard.down("y"); // A repeat must not immediately undo the swap.
-  await expect(left).toHaveText("en.wikipedia.org");
-  await expect(right).toHaveText("github.com");
+  await expect(left).toHaveText("en.wikipedia.org / Wikipedia");
+  await expect(right).toHaveText("github.com / GitHub");
   await page.keyboard.up("y");
   await page.keyboard.up("Shift");
   await page.keyboard.up("Control");
@@ -159,8 +159,8 @@ test("split controls swap the panes and toggle the sidebar focus mode", async ({
   await expect(controls).toHaveCount(0);
   await expect(divider).toHaveAttribute("aria-valuenow", "45");
   await expect(page.locator(".sidebar .address-field")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "左侧窗格" }).locator(".address-field")).toHaveText("en.wikipedia.org");
-  await expect(page.getByRole("region", { name: "右侧窗格" }).locator(".address-field")).toHaveText("github.com");
+  await expect(page.getByRole("region", { name: "左侧窗格" }).locator(".address-field")).toHaveText("en.wikipedia.org / Wikipedia");
+  await expect(page.getByRole("region", { name: "右侧窗格" }).locator(".address-field")).toHaveText("github.com / GitHub");
   await divider.press("Enter");
   await controls.getByRole("button", { name: "全屏", exact: true }).click();
   await expect(page.locator(".browser-shell")).toHaveClass(/sidebar-hidden/);

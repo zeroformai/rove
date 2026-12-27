@@ -173,6 +173,7 @@ declare global {
     __ERA_UPDATE_RESTART__?: boolean;
     __ERA_RECEIVE__?: (event: {
       type: string;
+      maximized?: boolean;
       visible?: boolean;
       reader?: import("./reader").ReaderState;
       readAloud?: ReadAloudState | null;

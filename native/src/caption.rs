@@ -7,10 +7,11 @@
 //! No synthetic layout flyout.
 use crate::model::Rect;
 use std::cell::{Cell, RefCell};
+use std::time::Instant;
 use windows::{
     core::{w, Error, Result},
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM},
+        Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM},
         Graphics::Gdi::*,
         UI::{
             Controls::WM_MOUSELEAVE,
@@ -96,9 +97,85 @@ struct Anchor {
 }
 #[derive(Clone, Copy)]
 struct Palette {
-    input: [u8; 4],
     hover: [u8; 4],
     foreground: [u8; 4],
+}
+const MOTION_TIMER: usize = 0x524f564d;
+
+#[derive(Clone, Copy)]
+struct Tween {
+    start: Instant,
+    from: f64,
+    to: f64,
+    duration: f64,
+}
+impl Tween {
+    fn settled(value: f64, now: Instant) -> Self {
+        Self { start: now, from: value, to: value, duration: 0. }
+    }
+    fn sample(&self, now: Instant) -> f64 {
+        let elapsed = now.duration_since(self.start).as_secs_f64();
+        if elapsed >= self.duration { return self.to; }
+        self.to + (self.from - self.to) * (1. - elapsed / self.duration).powi(3)
+    }
+    fn target(&mut self, to: f64, seconds: f64, now: Instant) -> f64 {
+        let value = self.sample(now);
+        if self.to != to {
+            *self = Self { start: now, from: value, to, duration: seconds };
+        }
+        value
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Motion {
+    restore: Tween,
+    press: [Tween; 3],
+    hover: [Tween; 3],
+}
+impl Motion {
+    fn new(maximized: bool, now: Instant) -> Self {
+        Self {
+            restore: Tween::settled(maximized as u8 as f64, now),
+            press: [Tween::settled(1., now); 3],
+            hover: [Tween::settled(0., now); 3],
+        }
+    }
+    fn hover(&mut self, hot: Option<Button>, animate: bool, now: Instant) -> ([f64; 3], bool) {
+        let mut running = false;
+        let levels = std::array::from_fn(|i| {
+            let tween = &mut self.hover[i];
+            let target = if hot == Some(Button::ALL[i]) { 1. } else { 0. };
+            if !animate {
+                *tween = Tween::settled(target, now);
+            }
+            let level = tween.target(target, 0.15, now);
+            running |= level != target;
+            level
+        });
+        (levels, running)
+    }
+    fn sample(&mut self, maximized: bool, down: Option<Button>, now: Instant) -> (f64, [f64; 3], bool) {
+        let restore = self.restore.target(maximized as u8 as f64, 0.2, now);
+        let mut running = restore != self.restore.to;
+        let scales = std::array::from_fn(|i| {
+            let tween = &mut self.press[i];
+            let pressed = down == Some(Button::ALL[i]);
+            let mut value = if pressed {
+                tween.target(0.72, 0.053, now)
+            } else {
+                tween.target(1., 0.187, now)
+            };
+            // A quick click can finish before the first timer tick.
+            if pressed && value > 0.93 {
+                value = 0.93;
+                tween.from = value;
+            }
+            running |= value != tween.to;
+            value
+        });
+        (restore, scales, running)
+    }
 }
 struct State {
     frame: crate::frame::WindowFrame,
@@ -109,6 +186,10 @@ struct State {
     palette: Cell<Palette>,
     hot: Cell<Option<Button>>,
     pressed: Cell<Option<Button>>,
+    motion: Cell<Option<Motion>>,
+    timer: Cell<bool>,
+    reduce_motion: Cell<bool>,
+    disable_hover_motion: Cell<bool>,
     scale: Cell<f64>,
     cut: Cell<Option<[i32; 7]>>,
     layer: RefCell<Option<CaptionBitmap>>,
@@ -197,9 +278,6 @@ impl Drop for Region {
         }
     }
 }
-fn color(c: [u8; 4]) -> COLORREF {
-    COLORREF(c[0] as u32 | ((c[1] as u32) << 8) | ((c[2] as u32) << 16))
-}
 impl Caption {
     pub fn new(root: HWND, ui: HWND) -> Result<Self> {
         let state = Box::new(State {
@@ -209,12 +287,15 @@ impl Caption {
             anchor: Cell::new(None),
             drag_regions: RefCell::new(Vec::new()),
             palette: Cell::new(Palette {
-                input: input_marker([255, 255, 255, 98], [0, 0, 0, 158]),
                 hover: [255, 255, 255, 98],
                 foreground: [0, 0, 0, 158],
             }),
             hot: Cell::new(None),
             pressed: Cell::new(None),
+            motion: Cell::new(None),
+            timer: Cell::new(false),
+            reduce_motion: Cell::new(false),
+            disable_hover_motion: Cell::new(false),
             scale: Cell::new(1.),
             cut: Cell::new(None),
             layer: RefCell::new(None),
@@ -345,13 +426,14 @@ impl Caption {
             height: rect.height,
         }));
         self.state.palette.set(Palette {
-            // A unique RGB marker distinguishes untouched input pixels from
-            // glyphs/hover ink after GDI (which does not preserve alpha).
-            input: input_marker(hover, foreground),
             hover,
             foreground,
         });
         self.refresh(scale)
+    }
+    pub fn set_motion_preferences(&self, reduce: bool, disable_hover: bool) {
+        self.state.reduce_motion.set(reduce);
+        self.state.disable_hover_motion.set(disable_hover);
     }
     pub fn set_fullscreen(&self, fullscreen: bool) {
         self.state.frame.set_fullscreen(self.root, fullscreen);
@@ -694,7 +776,9 @@ unsafe extern "system" fn procedure(
                 .find(|button| button.hit() as usize == wparam.0)
             {
                 s.pressed.set(Some(button));
+                s.hot.set(Some(button));
                 let _ = SetCapture(hwnd);
+                redraw_buttons(s);
                 return LRESULT(0);
             }
         }
@@ -725,8 +809,9 @@ unsafe extern "system" fn procedure(
             let point = message_point(lparam);
             if let Some(button) = surface_button(s, point) {
                 s.pressed.set(Some(button));
-                set_hot(s, Some(button));
+                s.hot.set(Some(button));
                 let _ = SetCapture(hwnd);
+                redraw_buttons(s);
                 return LRESULT(0);
             }
         }
@@ -748,15 +833,23 @@ unsafe extern "system" fn procedure(
                 point = POINT { x: i32::MIN, y: i32::MIN };
             }
             let inside = contains(button.rect(s.rect.get()), point);
-            set_hot(s, inside.then_some(button));
+            s.hot.set(inside.then_some(button));
             let _ = ReleaseCapture();
+            redraw_buttons(s);
             if inside {
                 issue_button(command_root(s, hwnd), button);
             }
             return LRESULT(0);
         }
         WM_CAPTURECHANGED => {
-            s.pressed.set(None);
+            if s.pressed.take().is_some() {
+                s.hot.set(None);
+                redraw_buttons(s);
+            }
+        }
+        WM_TIMER if hwnd == s.surface.get() && wparam.0 == MOTION_TIMER => {
+            if s.timer.get() { redraw_buttons(s); }
+            return LRESULT(0);
         }
         #[cfg(test)]
         WM_CLOSE if hwnd != s.surface.get() => {
@@ -817,25 +910,38 @@ unsafe extern "system" fn procedure(
     DefSubclassProc(hwnd, msg, wparam, lparam)
 }
 unsafe fn set_hot(s: &State, hot: Option<Button>) {
-    let previous = s.hot.replace(hot);
-    if previous != hot {
-        let mut bounds = RECT::default();
-        if GetClientRect(s.surface.get(), &mut bounds).is_ok() {
-            let maximized = GetParent(s.surface.get()).is_ok_and(|root| IsZoomed(root).as_bool());
-            if let Err(error) = paint_layered(s.surface.get(), bounds, s, maximized) {
-                eprintln!("Rove caption: {error}");
-            }
-        }
+    if s.hot.replace(hot) != hot {
+        redraw_buttons(s);
     }
 }
-// GDI writes RGB without usable alpha. Keep a reusable top-down DIB for the
-// native borders/buttons, then supply premultiplied pixels to the compositor.
+unsafe fn motion_timer(s: &State, running: bool) {
+    if running == s.timer.get() { return; }
+    let hwnd = Some(s.surface.get());
+    if running {
+        s.timer.set(SetTimer(hwnd, MOTION_TIMER, 16, None) != 0);
+    } else {
+        let _ = KillTimer(hwnd, MOTION_TIMER);
+        s.timer.set(false);
+    }
+}
+unsafe fn redraw_buttons(s: &State) {
+    let hwnd = s.surface.get();
+    let Ok(root) = GetParent(hwnd) else { return; };
+    let mut bounds = RECT::default();
+    if GetClientRect(hwnd, &mut bounds).is_err() { return; }
+    if let Err(error) = paint_frame(hwnd, bounds, s, IsZoomed(root).as_bool(), true) {
+        motion_timer(s, false);
+        eprintln!("Rove caption: {error}");
+    }
+}
+// Reuse a top-down DIB for the native input surface and the caption glyphs.
 struct CaptionBitmap {
     dc: HDC,
     bitmap: HBITMAP,
     previous: HGDIOBJ,
     bits: *mut u32,
     size: SIZE,
+    buttons: RECT,
 }
 impl CaptionBitmap {
     unsafe fn new(size: SIZE) -> Result<Self> {
@@ -849,6 +955,7 @@ impl CaptionBitmap {
             previous: HGDIOBJ::default(),
             bits: std::ptr::null_mut(),
             size,
+            buttons: RECT::default(),
         };
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
@@ -880,115 +987,105 @@ impl Drop for CaptionBitmap {
         }
     }
 }
-fn input_marker(hover: [u8; 4], foreground: [u8; 4]) -> [u8; 4] {
-    // Neither real color can equal all three candidates.
-    (1..=3).map(|r| [r, 0, 0, 1])
-        .find(|c| c[..3] != hover[..3] && c[..3] != foreground[..3]).unwrap()
-}
-fn glyph_marker(palette: Palette) -> [u8; 4] {
-    (4..=6).map(|r| [r, 0, 0, 255])
-        .find(|c| c[..3] != palette.hover[..3]).unwrap()
-}
-fn bitmap_rgb(c: [u8; 4]) -> u32 {
-    (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
-}
-fn premultiply(pixel: u32, palette: Palette) -> u32 {
-    let mut rgb = pixel & 0x00ff_ffff;
-    if rgb == bitmap_rgb(palette.input) {
-        // Alpha zero makes layered HWNDs pass input through to WebView2. One
-        // alpha unit keeps native hits without painting a solid frame over it.
-        return 0x0100_0000;
-    }
-    // Dark mode uses white for both hover and glyphs at different opacities.
-    // A separate glyph marker preserves those independent alpha values.
-    let alpha = if rgb == bitmap_rgb(glyph_marker(palette)) {
-        rgb = bitmap_rgb(palette.foreground);
-        palette.foreground[3] as u32
-    } else if rgb == bitmap_rgb(palette.hover) {
-        palette.hover[3] as u32
-    } else { 255 };
-    let channel = |shift: u32| (((rgb >> shift) & 255u32) * alpha + 127) / 255;
-    alpha << 24 | channel(16) << 16 | channel(8) << 8 | channel(0)
+// Layered windows pass clicks through fully transparent pixels. The window
+// region limits this one-alpha input surface to drag areas and resize edges.
+const INPUT_PIXEL: u32 = 0x0100_0000;
+
+// Composite straight RGBA ink onto a premultiplied BGRA surface.
+fn blend(dst: u32, ink: [u8; 4], coverage: f64) -> u32 {
+    let a = (ink[3] as f64 * coverage).round() as u32;
+    let channel = |shift: u32, value: u8| {
+        (value as u32 * a + ((dst >> shift) & 255) * (255 - a) + 127) / 255
+    };
+    channel(24, 255) << 24 | channel(16, ink[0]) << 16 | channel(8, ink[1]) << 8 | channel(0, ink[2])
 }
 unsafe fn paint_layered(hwnd: HWND, bounds: RECT, s: &State, maximized: bool) -> Result<()> {
-    let size = SIZE {
-        cx: bounds.right,
-        cy: bounds.bottom,
-    };
-    if size.cx <= 0 || size.cy <= 0 {
-        return Ok(());
-    }
+    paint_frame(hwnd, bounds, s, maximized, false)
+}
+
+unsafe fn paint_frame(hwnd: HWND, bounds: RECT, s: &State, maximized: bool, buttons_only: bool) -> Result<()> {
+    let size = SIZE { cx: bounds.right, cy: bounds.bottom };
+    if size.cx <= 0 || size.cy <= 0 { return Ok(()); }
     let mut layer = s.layer.borrow_mut();
-    if layer
-        .as_ref()
-        .is_none_or(|b| b.size.cx != size.cx || b.size.cy != size.cy)
-    {
-        *layer = Some(CaptionBitmap::new(size)?);
-    }
-    let bitmap = layer.as_ref().unwrap();
-    paint_surface(bitmap.dc, bounds, s, maximized);
-    let _ = GdiFlush();
+    let resized = layer.as_ref().is_none_or(|b| b.size.cx != size.cx || b.size.cy != size.cy);
+    if resized { *layer = Some(CaptionBitmap::new(size)?); }
+    let bitmap = layer.as_mut().unwrap();
+    let mut dirty = button_bounds(s.rect.get());
+    dirty.left = dirty.left.max(0);
+    dirty.top = dirty.top.max(0);
+    dirty.right = dirty.right.min(size.cx);
+    dirty.bottom = dirty.bottom.min(size.cy);
+    let moved = bitmap.buttons != dirty;
+    let partial = buttons_only && !resized && !moved && dirty.left < dirty.right && dirty.top < dirty.bottom;
     let pixels = std::slice::from_raw_parts_mut(bitmap.bits, size.cx as usize * size.cy as usize);
-    let border = s.cut.get().map_or(0, |key| key[6]);
-    let buttons = button_bounds(s.rect.get());
-    let opaque_close =
-        (s.hot.get() == Some(Button::Close)).then(|| Button::Close.rect(s.rect.get()));
+    // Animation ticks only touch the three caption buttons. The HWND region
+    // already clips the rest of this surface to the exact drag and resize strips.
+    if resized {
+        pixels.fill(INPUT_PIXEL);
+    } else if moved {
+        fill_button_rect(pixels, size, bitmap.buttons, INPUT_PIXEL);
+    }
+    bitmap.buttons = dirty;
+    let now = Instant::now();
+    let mut motion = s.motion.get().unwrap_or_else(|| Motion::new(maximized, now));
+    let hot = s.hot.get();
+    let down = s.pressed.get().filter(|button| hot == Some(*button));
+    let (mut restore, mut scales, moving) = motion.sample(maximized, down, now);
+    let (mut levels, fading) = motion.hover(hot, !s.disable_hover_motion.get(), now);
+    let running = moving || fading;
+    motion_timer(s, running && !s.reduce_motion.get());
+    if s.reduce_motion.get() || (running && !s.timer.get()) {
+        motion = Motion::new(maximized, now);
+        restore = motion.restore.to;
+        scales = [1.; 3];
+        levels = motion.hover(hot, false, now).0;
+    }
+    s.motion.set(Some(motion));
     let palette = s.palette.get();
-    // Layered windows ignore mouse input on pixels with zero alpha, even when
-    // their HWND region and WM_NCHITTEST include that point. Keep the titlebar
-    // input marker at alpha one too; the HWND region excludes toolbar controls.
-    let titlebar_bottom = s.drag_regions.borrow().iter()
-        .map(|r| ((r[1] + r[3]) * s.scale.get()).round() as i32)
-        .max().unwrap_or(0).max(border);
-    // Leave the page interior untouched; hover work scales with the perimeter
-    // and the short titlebar band rather than the entire window area.
-    for y in 0..size.cy {
-        let mut ranges = if y < titlebar_bottom || y >= size.cy - border {
-            [0..size.cx, 0..0, 0..0]
-        } else {
-            [0..border, size.cx - border..size.cx, 0..0]
-        };
-        if y >= titlebar_bottom && y < size.cy - border && y >= buttons.top && y < buttons.bottom {
-            // Exclude the two edge strips already covered above.
-            ranges[2] = buttons.left.max(border)..buttons.right.min(size.cx - border);
-        }
-        for x in ranges.into_iter().flatten() {
-            let pixel = &mut pixels[(y * size.cx + x) as usize];
-            *pixel = if opaque_close.is_some_and(|r| contains(r, POINT { x, y })) {
-                0xff00_0000 | (*pixel & 0x00ff_ffff)
+    for (i, button) in Button::ALL.into_iter().enumerate() {
+        let rect = button.rect(s.rect.get());
+        let level = levels[i];
+        fill_button_rect(pixels, size, rect, INPUT_PIXEL);
+        let mut ink = palette.foreground;
+        if level > 0. {
+            let color = if button == Button::Close {
+                ink = ink.map(|c| (c as f64 + (255 - c) as f64 * level).round() as u8);
+                [196, 43, 28, 255]
             } else {
-                premultiply(*pixel, palette)
+                palette.hover
             };
+            paint_hover(pixels, size, rect, s.scale.get(), color, level);
         }
+        paint_glyph(pixels, size, rect, button, restore, s.scale.get() * scales[i], ink);
     }
     let mut root_bounds = RECT::default();
     GetWindowRect(GetParent(hwnd)?, &mut root_bounds)?;
-    let position = POINT {
-        x: root_bounds.left,
-        y: root_bounds.top,
+    let position = POINT { x: root_bounds.left, y: root_bounds.top };
+    let blend = BLENDFUNCTION {
+        BlendOp: AC_SRC_OVER as u8,
+        BlendFlags: 0,
+        SourceConstantAlpha: 255,
+        AlphaFormat: AC_SRC_ALPHA as u8,
     };
-    UpdateLayeredWindow(
-        hwnd,
-        None,
-        Some(&position),
-        Some(&size),
-        Some(bitmap.dc),
-        Some(&POINT::default()),
-        COLORREF(0),
-        Some(&BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: 255,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-        }),
-        ULW_ALPHA,
-    )?;
+    UpdateLayeredWindowIndirect(hwnd, &UPDATELAYEREDWINDOWINFO {
+        cbSize: std::mem::size_of::<UPDATELAYEREDWINDOWINFO>() as u32,
+        pptDst: &position,
+        psize: &size,
+        hdcSrc: bitmap.dc,
+        pptSrc: &POINT::default(),
+        pblend: &blend,
+        dwFlags: ULW_ALPHA,
+        prcDirty: if partial { &dirty } else { std::ptr::null() },
+        ..Default::default()
+    }).ok()?;
     #[cfg(test)]
     s.paint_count.set(s.paint_count.get() + 1);
     Ok(())
 }
 unsafe fn position_surface(root: HWND, s: &State) {
     if s.frame.is_fullscreen() || !IsWindowVisible(root).as_bool() || IsIconic(root).as_bool() {
+        motion_timer(s, false);
+        s.motion.set(None);
         let _ = ShowWindow(s.surface.get(), SW_HIDE);
     } else {
         let mut bounds = RECT::default();
@@ -1005,70 +1102,100 @@ unsafe fn position_surface(root: HWND, s: &State) {
         }
     }
 }
-unsafe fn paint_surface(dc: HDC, bounds: RECT, s: &State, maximized: bool) {
-    let brush = CreateSolidBrush(color(s.palette.get().input));
-    let _ = FillRect(dc, &bounds, brush);
-    let _ = DeleteObject(brush.into());
-    for button in Button::ALL {
-        paint_button(dc, button, s, maximized);
+
+fn fill_button_rect(pixels: &mut [u32], size: SIZE, rect: RECT, color: u32) {
+    let left = rect.left.clamp(0, size.cx);
+    let right = rect.right.clamp(left, size.cx);
+    for y in rect.top.max(0)..rect.bottom.min(size.cy) {
+        let row = y * size.cx;
+        pixels[(row + left) as usize..(row + right) as usize].fill(color);
     }
 }
-unsafe fn paint_button(dc: HDC, button: Button, s: &State, maximized: bool) {
-    let r = button.rect(s.rect.get());
-    let p = s.palette.get();
-    let hot = s.hot.get() == Some(button);
-    let background = if hot && button == Button::Close {
-        [196, 43, 28, 255]
-    } else if hot {
-        p.hover
-    } else {
-        p.input
-    };
-    let brush = CreateSolidBrush(color(background));
-    let _ = FillRect(dc, &r, brush);
-    let _ = DeleteObject(brush.into());
-    let pen = CreatePen(
-        PS_SOLID,
-        (s.scale.get().round() as i32).max(1),
-        color(if hot && button == Button::Close {
-            [255; 4]
-        } else {
-            glyph_marker(p)
-        }),
-    );
-    let old_pen = SelectObject(dc, pen.into());
-    let old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
-    let side = ((if button == Button::Maximize { 9. } else { 7.5 }) * s.scale.get()).round() as i32;
-    let x = (r.left + r.right - side) / 2;
-    let y = (r.top + r.bottom - side) / 2;
-    if button == Button::Minimize {
-        let y = (r.top + r.bottom) / 2;
-        let _ = MoveToEx(dc, x, y, None);
-        let _ = LineTo(dc, x + side, y);
-    } else if button == Button::Close {
-        let _ = MoveToEx(dc, x, y, None);
-        let _ = LineTo(dc, x + side, y + side);
-        let _ = MoveToEx(dc, x + side, y, None);
-        let _ = LineTo(dc, x, y + side);
-    } else if maximized {
-        let offset = (2. * s.scale.get()).round() as i32;
-        let _ = Rectangle(dc, x + offset, y, x + side + offset, y + side);
-        let fill = CreateSolidBrush(color(background));
-        let inner = RECT {
-            left: x,
-            top: y + offset,
-            right: x + side,
-            bottom: y + side + offset,
-        };
-        let _ = FillRect(dc, &inner, fill);
-        let _ = DeleteObject(fill.into());
-        let _ = Rectangle(dc, x, y + offset, x + side, y + side + offset);
-    } else {
-        let _ = Rectangle(dc, x, y, x + side, y + side);
+
+// Fill the middle of each scanline in one pass, antialiasing its two ends.
+// Only the visible background is inset. The whole button remains clickable.
+fn paint_hover(pixels: &mut [u32], size: SIZE, rect: RECT, scale: f64, color: [u8; 4], level: f64) {
+    let cx = (rect.left + rect.right) as f64 * 0.5;
+    let cy = (rect.top + rect.bottom) as f64 * 0.5;
+    let half = |span: i32| (span as f64 * 0.5 - 2. * scale).min(18. * scale);
+    let w = half(rect.right - rect.left);
+    let h = half(rect.bottom - rect.top);
+    let radius = (6. * scale).min(w).min(h);
+    if radius <= 0. { return; }
+    let solid = blend(0, color, level).max(INPUT_PIXEL);
+    for y in (cy - h).floor().max(0.) as i32..(cy + h).ceil().min(size.cy as f64) as i32 {
+        let dy = (y as f64 + 0.5 - cy).abs();
+        let edge = (h + 0.5 - dy).clamp(0., 1.);
+        let corner = (dy - h + radius).clamp(0., radius);
+        let span = w - radius + (radius * radius - corner * corner).sqrt();
+        let left = cx - span;
+        let right = cx + span;
+        let row = &mut pixels[(y * size.cx) as usize..((y + 1) * size.cx) as usize];
+        let start = left.ceil().clamp(0., size.cx as f64) as usize;
+        let end = right.floor().clamp(start as f64, size.cx as f64) as usize;
+        let pixel = |coverage| blend(0, color, level * coverage).max(INPUT_PIXEL);
+        row[start..end].fill(if edge == 1. { solid } else { pixel(edge) });
+        if left > 0. && left < size.cx as f64 {
+            row[start - 1] = pixel(edge * (start as f64 - left));
+        }
+        if right > 0. && right < size.cx as f64 {
+            row[end] = pixel(edge * (right - end as f64));
+        }
     }
-    let _ = SelectObject(dc, old_pen);
-    let _ = SelectObject(dc, old_brush);
-    let _ = DeleteObject(pen.into());
+}
+
+// Distance to the stroke centerline in CSS pixels. Match Icon.vue's 20px
+// viewport, round caps and 1.1-unit stroke without GDI's integer pen widths.
+fn glyph_distance(button: Button, restore: f64, x: f64, y: f64) -> f64 {
+    let square = |x: f64, y: f64, half: f64, radius: f64| {
+        let u = x.abs() - half + radius;
+        let v = y.abs() - half + radius;
+        u.max(0.).hypot(v.max(0.)) + u.max(v).min(0.) - radius
+    };
+    match button {
+        Button::Minimize => (x.abs() - 5.5).max(0.).hypot(y),
+        Button::Close => {
+            let end = ((x.abs() + y.abs()) * 0.5).min(5.);
+            (x.abs() - end).hypot(y.abs() - end)
+        }
+        Button::Maximize if restore > 0. => {
+            // Split one outline into two smaller, diagonally offset windows.
+            let offset = 1.5 * restore;
+            let half = 5.25 - 1.25 * restore;
+            let radius = 2.5 - 0.7 * restore;
+            let front = square(x + offset, y - offset, half, radius);
+            let back = square(x - offset, y + offset, half, radius);
+            // The front window hides the rear outline inside it.
+            front.abs().min(back.abs().max(-front))
+        }
+        Button::Maximize => square(x, y, 5.25, 2.5).abs(),
+    }
+}
+
+fn paint_glyph(
+    pixels: &mut [u32], size: SIZE, rect: RECT, button: Button,
+    restore: f64, scale: f64, ink: [u8; 4],
+) {
+    let cx = (rect.left + rect.right) as f64 * 0.5;
+    let cy = (rect.top + rect.bottom) as f64 * 0.5;
+    let extent = (7. * scale).ceil() as i32 + 1;
+    let left = rect.left.max(0).max(cx as i32 - extent);
+    let right = rect.right.min(size.cx).min(cx as i32 + extent);
+    let top = rect.top.max(0).max(cy as i32 - extent);
+    let bottom = rect.bottom.min(size.cy).min(cy as i32 + extent);
+    let half_stroke = 1.1 * 20. / 16. / 2.;
+    for y in top..bottom {
+        for x in left..right {
+            let dx = (x as f64 + 0.5 - cx) / scale;
+            let dy = (y as f64 + 0.5 - cy) / scale;
+            let distance = glyph_distance(button, restore, dx, dy);
+            let coverage = ((half_stroke - distance) * scale + 0.5).clamp(0., 1.);
+            if coverage > 0. {
+                let pixel = &mut pixels[(y * size.cx + x) as usize];
+                *pixel = blend(*pixel, ink, coverage);
+            }
+        }
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -1120,7 +1247,7 @@ mod tests {
             let ui = CreateWindowExW(WINDOW_EX_STYLE::default(), w!("STATIC"), w!("UI"),
                 WS_CHILD, 0, 0, 800, 600, Some(root.0), None, None, None)?;
             let caption = Caption::new(root.0, ui)?;
-            caption.set_drag_regions(&[Rect { x: 0., y: 6., width: 240., height: 32., ..Rect::default() }]);
+            caption.set_drag_regions(&[Rect { x: 0., y: 4., width: 240., height: 32., ..Rect::default() }]);
             for scale in [1., 1.25, 1.5, 2.] {
                 let before = caption.state.paint_count.get();
                 SendMessageW(root.0, WM_SIZE, None, Some(LPARAM((600 << 16) | 800)));
@@ -1140,6 +1267,8 @@ mod tests {
                 drop(layer);
                 assert_eq!(hit(260., 20.), HTTRANSPARENT as isize, "toolbar keeps its input");
                 assert_eq!(hit(100., 2.), HTTRANSPARENT as isize, "resize edge reaches root");
+                assert_eq!(hit(100., 5.), HTTRANSPARENT as isize, "resize wins over the 4px frame");
+                assert_eq!(hit(100., 6.), HTCAPTION as isize, "drag starts after the resize edge");
                 let region = Region::new(RECT::default())?;
                 assert_ne!(GetWindowRgn(caption.state.surface.get(), region.0).0, 0);
                 assert!(PtInRegion(region.0, (100. * scale) as i32, (20. * scale) as i32).as_bool());
@@ -1152,15 +1281,109 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn caption_hover_crossfades_and_reverses_from_the_visible_level() {
+        let now = Instant::now();
+        let at = |ms| now + std::time::Duration::from_millis(ms);
+        let mut motion = Motion::new(false, now);
+        let close = Some(Button::Close);
+        let max = Some(Button::Maximize);
+        assert_eq!(motion.hover(close, true, now), ([0.; 3], true));
+        let first = motion.hover(close, true, at(50)).0;
+        assert!(first[2] > 0. && first[2] < 1.);
+        assert_eq!(motion.hover(max, true, at(50)).0, first);
+        let crossing = motion.hover(max, true, at(95)).0;
+        assert!(crossing[2] > 0. && crossing[2] < first[2]);
+        assert!(crossing[1] > 0. && crossing[1] < 1.);
+        assert_eq!(motion.hover(close, true, at(95)).0, crossing);
+        assert_eq!(motion.hover(close, true, at(250)), ([0., 0., 1.], false));
+        assert!(motion.hover(None, true, at(250)).1);
+        assert_eq!(motion.hover(None, true, at(410)), ([0.; 3], false));
+        assert_eq!(motion.hover(max, false, at(411)), ([0., 1., 0.], false));
+    }
+
+    #[test]
+    fn caption_hover_keeps_rounded_edges_and_transparent_hit_pixels() {
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            let size = SIZE { cx: (40. * scale) as i32, cy: (44. * scale) as i32 };
+            let rect = RECT { left: 0, top: 0, right: size.cx, bottom: size.cy };
+            let mut pixels = vec![INPUT_PIXEL; (size.cx * size.cy) as usize];
+            paint_hover(&mut pixels, size, rect, scale, [196, 43, 28, 255], 1.);
+            let read = |x: f64, y: f64| pixels[((y * scale) as i32 * size.cx + (x * scale) as i32) as usize];
+            assert_eq!(read(2., 4.), INPUT_PIXEL);
+            assert_eq!(read(20., 2.), INPUT_PIXEL);
+            assert_eq!(read(20., 5.), 0xffc4_2b1c);
+            assert_eq!(read(3., 22.), 0xffc4_2b1c);
+            assert_eq!(read(39., 22.), INPUT_PIXEL);
+            assert!(pixels.iter().all(|p| p >> 24 > 0));
+            assert!(pixels.iter().any(|p| (2..255).contains(&(p >> 24))));
+        }
+    }
+
+    #[test]
+    fn caption_press_holds_releases_and_reverses_without_jumping() {
+        let start = Instant::now();
+        let at = |ms| start + std::time::Duration::from_millis(ms);
+        for (i, button) in Button::ALL.into_iter().enumerate() {
+            let mut motion = Motion::new(false, start);
+            let (_, down, running) = motion.sample(false, Some(button), start);
+            assert!(running && down[i] < 1.);
+            let (_, held, running) = motion.sample(false, Some(button), at(60));
+            assert_eq!(held[i], 0.72);
+            assert_eq!(held[(i + 1) % 3], 1.);
+            assert!(!running);
+            let (_, up, running) = motion.sample(false, None, at(100));
+            assert!(running);
+            assert_eq!(up, held);
+            let (_, releasing, _) = motion.sample(false, None, at(125));
+            assert!(releasing[i] > held[i] && releasing[i] < 1.);
+            assert_eq!(motion.sample(false, Some(button), at(125)).1, releasing);
+            motion.sample(false, None, at(180));
+            assert_eq!(motion.sample(false, None, at(400)), (0., [1.; 3], false));
+        }
+    }
+
+    #[test]
+    fn restore_outline_tracks_window_state_even_without_a_button_click() {
+        let now = Instant::now();
+        let mut motion = Motion::new(true, now);
+        assert_eq!(motion.sample(true, None, now), (1., [1.; 3], false));
+        assert_eq!(motion.sample(false, None, now).0, 1.);
+        let midway = now + std::time::Duration::from_millis(50);
+        let current = motion.sample(false, None, midway).0;
+        assert!(current > 0. && current < 1.);
+        assert_eq!(motion.sample(true, None, midway).0, current);
+        assert_eq!(motion.sample(true, None, midway + std::time::Duration::from_millis(210)),
+            (1., [1.; 3], false));
+    }
+
+    #[test]
+    fn caption_glyphs_keep_rounded_strokes_at_fractional_dpi() {
+        for scale in [1_f64, 1.25, 1.5, 1.75, 2.] {
+            let side = (40. * scale).round() as i32;
+            let size = SIZE { cx: side, cy: side };
+            let rect = RECT { left: 0, top: 0, right: side, bottom: side };
+            for button in Button::ALL {
+                let mut pixels = vec![0; (side * side) as usize];
+                paint_glyph(&mut pixels, size, rect, button, 0., scale, [255; 4]);
+                assert!(pixels.iter().any(|p| (1..255).contains(&(p >> 24))));
+                assert!(pixels.iter().eq(pixels.iter().rev()), "{button:?} at {scale}x");
+                let mid = (side * side / 2 + side / 2) as usize;
+                assert_eq!(pixels[mid] == 0, button == Button::Maximize);
+            }
+        }
+        // The rear window's bottom edge must disappear under the front one.
+        assert!(glyph_distance(Button::Maximize, 1., 0., 2.5) > 1.);
+        assert_eq!(glyph_distance(Button::Maximize, 1., 0., -5.5), 0.);
+    }
+    #[test]
     fn shared_ink_colors_preserve_distinct_hover_glyph_and_input_alpha() {
         let palette = Palette {
-            input: input_marker([255, 255, 255, 13], [255, 255, 255, 168]),
             hover: [255, 255, 255, 13],
             foreground: [255, 255, 255, 168],
         };
-        assert_eq!(premultiply(bitmap_rgb(palette.input), palette), 0x0100_0000);
-        assert_eq!(premultiply(bitmap_rgb(palette.hover), palette), 0x0d0d_0d0d);
-        assert_eq!(premultiply(bitmap_rgb(glyph_marker(palette)), palette), 0xa8a8_a8a8);
+        assert_eq!(blend(0, palette.hover, 1.), 0x0d0d_0d0d);
+        assert_eq!(blend(0, palette.foreground, 1.), 0xa8a8_a8a8);
+        assert_eq!(blend(0x0d0d_0d0d, palette.foreground, 1.), 0xacac_acac);
     }
     #[test]
     fn maximized_windows_drop_the_resize_strip() {
@@ -1358,6 +1581,7 @@ mod tests {
                 let client =
                     LPARAM((((center.y as u16 as u32) << 16) | center.x as u16 as u32) as isize);
                 SendMessageW(caption.state.surface.get(), WM_LBUTTONDOWN, None, Some(client));
+                assert_eq!(caption.state.timer.get(), !caption.state.reduce_motion.get());
                 let up = if inside { client } else { LPARAM(0) };
                 SendMessageW(caption.state.surface.get(), WM_LBUTTONUP, None, Some(up));
                 let mut message = MSG::default();
@@ -1378,6 +1602,10 @@ mod tests {
             assert!(IsZoomed(root).as_bool());
             click(Button::Maximize, true);
             assert_eq!(caption.state.posted_command.get(), SC_RESTORE);
+            caption.set_motion_preferences(true, false);
+            redraw_buttons(&caption.state);
+            assert!(!caption.state.timer.get());
+            assert_eq!(caption.state.motion.get().unwrap().restore.to, 1.);
             assert_eq!(caption.state.close_count.get(), 0);
             click(Button::Close, true);
             assert_eq!(caption.state.close_count.get(), 1);
@@ -1625,9 +1853,9 @@ mod tests {
 
     unsafe fn assert_translucent_pixels(caption: &Caption) {
         let s = &caption.state;
+        caption.set_motion_preferences(true, false);
         for (alpha, expected) in [(64, 0x4032190a), (128, 0x80643214), (255, 0xffc86428)] {
             s.palette.set(Palette {
-                input: input_marker([200, 100, 40, alpha], [40, 40, 40, 255]),
                 hover: [200, 100, 40, alpha],
                 foreground: [40, 40, 40, 255],
             });
@@ -1644,16 +1872,16 @@ mod tests {
             // alpha, while the close affordance stays fully opaque red.
             let bits = s.layer.borrow().as_ref().unwrap().bits;
             set_hot(s, Some(Button::Maximize));
-            assert_eq!(read((r.left + r.right) / 2, 1), expected);
+            assert_eq!(read((r.left + r.right) / 2, r.top + 12), expected);
             assert_eq!(s.layer.borrow().as_ref().unwrap().bits, bits);
             set_hot(s, Some(Button::Close));
             let close = Button::Close.rect(s.rect.get());
-            assert_eq!(read(close.right - 1, 1), 0xffc42b1c);
+            assert_eq!(read(close.right - 1, 1), INPUT_PIXEL);
+            assert_eq!(read((close.left + close.right) / 2, close.top + 12), 0xffc42b1c);
             set_hot(s, None);
         }
         // A white glass tint must not thin the close button's white glyph.
         s.palette.set(Palette {
-            input: input_marker([255, 255, 255, 128], [40, 40, 40, 255]),
             hover: [255, 255, 255, 128],
             foreground: [40, 40, 40, 255],
         });
@@ -1696,31 +1924,8 @@ mod tests {
     // Render through the actual native surface's region, including the top and
     // right resize strips. Its input pixels must preserve the WebView below.
     unsafe fn assert_hover_pixels(caption: &Caption, region: HRGN) {
-        let dc = CreateCompatibleDC(None);
-        assert!(!dc.0.is_null());
-        let info = BITMAPINFO {
-            bmiHeader: BITMAPINFOHEADER {
-                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: 800,
-                biHeight: -100,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB.0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let mut bits = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
-        let previous = SelectObject(dc, bitmap.into());
-        assert_ne!(SelectClipRgn(dc, Some(region)).0, 0);
         let s = &caption.state;
-        let bounds = RECT {
-            left: 0,
-            top: 0,
-            right: 800,
-            bottom: 100,
-        };
+        caption.set_motion_preferences(false, true);
         for hot in Button::ALL.into_iter().map(Some).chain([None]) {
             if let Some(button) = hot {
                 SendMessageW(
@@ -1732,35 +1937,27 @@ mod tests {
             } else {
                 SendMessageW(caption.root, WM_NCMOUSELEAVE, None, None);
             }
-            paint_surface(dc, bounds, s, false);
+            let layer = s.layer.borrow();
+            let bitmap = layer.as_ref().unwrap();
+            let read = |x: i32, y: i32| {
+                assert!(PtInRegion(region, x, y).as_bool());
+                *bitmap.bits.add((y * bitmap.size.cx + x) as usize)
+            };
             for button in Button::ALL {
                 let r = button.rect(s.rect.get());
-                let expected = color(if hot == Some(button) {
-                    if button == Button::Close {
-                        [196, 43, 28, 255]
-                    } else {
-                        s.palette.get().hover
-                    }
-                } else {
-                    s.palette.get().input
-                });
-                // Both samples lie in the portions formerly cut off by the 6px border.
-                assert_eq!(
-                    GetPixel(dc, (r.left + r.right) / 2, 1),
-                    expected,
-                    "top strip: {button:?}, hot={hot:?}"
-                );
+                let expected = match (hot == Some(button), button) {
+                    (true, Button::Close) => 0xffc4_2b1c,
+                    (true, _) => blend(0, s.palette.get().hover, 1.),
+                    _ => INPUT_PIXEL,
+                };
+                let x = (r.left + r.right) / 2;
+                assert_eq!(read(x, 1), INPUT_PIXEL, "top strip: {button:?}, hot={hot:?}");
+                assert_eq!(read(x, r.top + (6. * s.scale.get()) as i32), expected);
                 if button == Button::Close {
-                    assert_eq!(
-                        GetPixel(dc, r.right - 1, (r.top + r.bottom) / 2),
-                        expected,
-                        "right strip, hot={hot:?}"
-                    );
+                    assert_eq!(read(r.right - 1, (r.top + r.bottom) / 2), INPUT_PIXEL, "right strip, hot={hot:?}");
                 }
             }
         }
-        SelectObject(dc, previous);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(dc);
+        caption.set_motion_preferences(false, false);
     }
 }

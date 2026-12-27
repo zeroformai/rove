@@ -58,7 +58,7 @@ let context: CanvasRenderingContext2D | null;
 const controls = "[data-window-control]";
 function dragSurfaces() {
   const shell = header.value?.closest(".browser-shell");
-  return props.split && shell
+  return shell
     ? [...shell.querySelectorAll<HTMLElement>("[data-window-drag]")]
     : header.value ? [header.value] : [];
 }
@@ -69,7 +69,7 @@ function report() {
   const frame = style.backgroundImage === "none"
     ? style.backgroundColor
     : style.getPropertyValue("--frame-gradient-start").trim();
-  const hover = style.getPropertyValue("--hover").trim();
+  const hover = style.getPropertyValue(!props.split && !b.onboardingOpen ? "--separator" : "--hover").trim();
   const foreground = style.getPropertyValue("--icon").trim();
   const nextPalette = JSON.stringify([frame, hover, foreground]);
   if (nextPalette !== paletteKey) {
@@ -94,9 +94,12 @@ function report() {
     : [actions.getBoundingClientRect()];
   const dragRegions = dragSurfaces().flatMap(surface => {
     const bounds = surface.getBoundingClientRect();
-    if (surface.matches(".split-sidebar-top")) {
+    if (surface.matches(".split-sidebar-top, .sidebar .titlebar-identity")) {
       if (b.state.sidebarCollapsed) return [];
-      bounds.width = Math.max(0, Math.min(bounds.width, surface.closest(".sidebar-track")!.getBoundingClientRect().right - bounds.x));
+      const track = surface.closest(".sidebar-track")!.getBoundingClientRect();
+      const right = Math.min(bounds.right, track.right);
+      bounds.x = Math.max(bounds.x, track.left);
+      bounds.width = Math.max(0, right - bounds.x);
     }
     if (!bounds.width || !bounds.height) return [];
     return titlebarDragRegions(bounds, [
@@ -106,6 +109,8 @@ function report() {
   });
   b.send({
     type: "windowChrome",
+    reduceMotion: props.reduceMotion,
+    disableHoverMotion: !b.animationOn("hover"),
     maximize: { x: r.x, y: r.y, width: r.width, height: r.height },
     viewportWidth: innerWidth,
     anchorLeft: props.split && !b.state.sidebarCollapsed && !b.settings.sidebarRight,
@@ -124,12 +129,12 @@ function observeChrome() {
     surface.querySelectorAll(`.titlebar-identity, ${controls}`).forEach(element => observer.observe(element));
   }
   const track = header.value?.closest(".browser-shell")?.querySelector(".sidebar-track");
-  if (props.split && track) observer.observe(track);
+  if (track) observer.observe(track);
   report();
 }
 watch([() => props.split, () => b.onboardingOpen, () => b.settings.sidebarRight, () => b.pinnedExtensions.length], observeChrome, { flush: "post" });
 watch(
-  [() => b.state.theme, () => b.space.color, () => b.space.translucency],
+  [() => b.state.theme, () => b.space.color, () => b.space.translucency, () => b.animationOn("hover")],
   async () => {
     await nextTick();
     report();
@@ -154,23 +159,24 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <header ref="header" class="window-chrome" :class="split ? 'split-window-chrome' : 'titlebar'">
-    <div v-if="!split" class="titlebar-identity" data-chrome-motion="app-name"><span class="app-name">Rove</span></div>
+  <header ref="header" class="window-chrome" :class="split ? 'split-window-chrome' : 'titlebar'"
+    :data-window-drag="split ? undefined : ''">
+    <div v-if="b.onboardingOpen" class="titlebar-identity"><span class="app-name">Rove</span></div>
     <PageToolbar v-if="!split && !b.onboardingOpen" data-chrome-motion="titlebar" />
     <div class="titlebar-actions">
       <PinnedExtensions v-if="!split || !b.state.sidebarCollapsed" />
-      <div ref="buttons" class="window-controls">
+      <div ref="buttons" class="window-controls" :class="{ 'caption-motion': !reduceMotion }">
         <button :aria-label="b.t('最小化')" :title="b.t('最小化')"
           @click="b.send({ type: 'window', action: 'minimize' })">
-          <Icon name="minimize" :size="12" />
+          <Icon name="minimize" :size="20" />
         </button>
         <button ref="maximize" :aria-label="b.t('最大化或还原')" :title="b.t('最大化或还原')"
           @click="b.send({ type: 'window', action: 'maximize' })">
-          <Icon name="maximize" :size="11" />
+          <Icon name="maximize" :size="20" :class="{ 'caption-restore': b.windowMaximized }" />
         </button>
         <button class="window-close" :aria-label="b.t('关闭窗口')" :title="b.t('关闭窗口')"
           @click="b.send({ type: 'window', action: 'close' })">
-          <Icon name="close" :size="13" />
+          <Icon name="close" :size="20" />
         </button>
       </div>
     </div>

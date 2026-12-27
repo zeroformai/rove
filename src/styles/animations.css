@@ -109,12 +109,112 @@ html[data-reduce-motion="true"] :is(.bubble-enter-active, .bubble-leave-active) 
     transition-duration: var(--motion-quick);
   }
 }
-.browser-navigation .icon-button {
+:is(.browser-navigation, .address-tools, .toolbar-actions) .icon-button {
   transition: none;
   --navigation-press: color-mix(in srgb, currentColor 15%, var(--hover));
 }
-.browser-navigation .icon-button:active {
+:is(.browser-navigation, .address-tools, .toolbar-actions) .icon-button:active {
   background: var(--navigation-press);
+}
+.window-controls svg path {
+  transform-origin: 8px 8px;
+}
+.window-controls .caption-back {
+  opacity: 0;
+  transform: translate(-1.2px, 1.2px);
+}
+.window-controls .caption-restore path:first-child {
+  transform: translate(-1.2px, 1.2px) scale(.762);
+  stroke-width: 1.44;
+}
+.window-controls .caption-restore .caption-back {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .caption-motion button svg {
+    transition: transform var(--caption-press-time, 187ms) cubic-bezier(.2, .8, .25, 1);
+  }
+  :root:not([data-animations-off~="hover"]) .caption-motion button::before {
+    transition: opacity var(--motion-selection) cubic-bezier(.215, .61, .355, 1);
+  }
+  :root:not([data-animations-off~="hover"]) .caption-motion .window-close svg {
+    transition-property: transform, color;
+    transition-duration: var(--caption-press-time, 187ms), var(--motion-selection);
+    transition-timing-function: cubic-bezier(.2, .8, .25, 1), cubic-bezier(.215, .61, .355, 1);
+  }
+  .caption-motion button:active svg {
+    transform: scale(.72);
+    --caption-press-time: 53ms;
+  }
+  .caption-motion svg path {
+    transition: transform 200ms ease-out, opacity 160ms ease-out, stroke-width 200ms ease-out;
+  }
+}
+.sidebar-right .sidebar-focus-toggle svg {
+  transform: scaleX(-1);
+}
+.sidebar-icon-divider {
+  transform-origin: 6px 8px;
+}
+.sidebar-focus-toggle[aria-expanded="false"] .sidebar-icon-divider {
+  transform: translateX(-1.9px) scaleY(.7);
+  opacity: .75;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]) .sidebar-focus-toggle .sidebar-icon-divider {
+    transition: transform var(--sidebar-slide) var(--ease-out), opacity var(--sidebar-slide) linear;
+  }
+  :root:not([data-reduce-motion="true"], [data-animations-off~="press"]) .sidebar-focus-toggle svg {
+    transition: scale var(--motion-selection) var(--ease-out);
+  }
+  :root:not([data-reduce-motion="true"], [data-animations-off~="press"]) .sidebar-focus-toggle:active svg {
+    scale: .87;
+    transition-duration: 75ms;
+  }
+  :root:not([data-reduce-motion="true"], [data-animations-off~="hover"]) .address-bar {
+    transition: background-color var(--motion-selection) var(--ease-out);
+  }
+  :root:not([data-reduce-motion="true"], [data-animations-off~="hover"]) .address-bar :is(.address-tools, .address-value > svg) {
+    transition: opacity var(--motion-selection) var(--ease-out), visibility var(--motion-selection);
+  }
+  :root:not([data-reduce-motion="true"], [data-animations-off~="hover"]) .address-value > svg + .address-label {
+    transition: padding-left var(--motion-selection) var(--ease-out);
+  }
+  :root:not([data-reduce-motion="true"], [data-animations-off~="hover"]) .address-detail > * {
+    /* Finish fading out the old text before drawing the new text in the same place. */
+    transition: opacity var(--detail-fade, 90ms ease-out 60ms), visibility 0s 60ms;
+  }
+}
+/* The address and its confirmation share one clipped row and always travel up. */
+.address-swap-leave-active {
+  transition: transform 145ms ease-in, opacity 120ms ease-in;
+}
+.address-swap-leave-to {
+  transform: translateY(-22px);
+  opacity: 0;
+}
+.address-swap-enter-active {
+  transition: transform 260ms var(--ease-out) 110ms, opacity 150ms ease-out 110ms;
+}
+.address-swap-enter-from {
+  transform: translateY(22px);
+  opacity: 0;
+}
+.address-copy.address-swap-enter-active svg {
+  animation: copy-check-grow 245ms cubic-bezier(.2, 1.45, .45, 1) 110ms both;
+}
+.address-copy.address-swap-enter-active path {
+  stroke-dasharray: 1;
+  animation: copy-check-draw 190ms ease-out 145ms both;
+}
+@keyframes copy-check-grow {
+  from { transform: scale(.35); }
+  to { transform: scale(1); }
+}
+@keyframes copy-check-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
 }
 .navigation-arrow {
   transform-origin: center;

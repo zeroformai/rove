@@ -9,7 +9,7 @@ const paths: Record<string, string> = {
   spinner: "M13 8a5 5 0 1 1-5-5",
   plus: "M8 2v12M2 8h12",
   close: "m4 4 8 8M12 4l-8 8",
-  sidebar: "M2 3h12v10H2zM6 3v10",
+  sidebar: "M5 2.8h6c2.4 0 3.2.8 3.2 3.2v4c0 2.4-.8 3.2-3.2 3.2H5c-2.4 0-3.2-.8-3.2-3.2V6c0-2.4.8-3.2 3.2-3.2Z",
   search: "M10.5 10.5 14 14M11.5 6.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0",
   filter: "M14.5 8a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0M4.6 5.8h6.8M5.8 8h4.4M7 10.2h2",
   grid: "M2 2h5v5H2zM10 2h4v5h-4zM2 10h5v4H2zM10 10h4v4h-4z",
@@ -41,13 +41,18 @@ const paths: Record<string, string> = {
   info: "M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0M8 7.5v3.25M8 5.25h.01",
   accessibility: "M8 1.9a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8M3.3 7.15h9.4M8 6.2v3.5M5.25 14.25 8 9.7l2.75 4.55",
   warning: "M7.1 2.5a1 1 0 0 1 1.8 0l5.7 10a1 1 0 0 1-.9 1.5H2.3a1 1 0 0 1-.9-1.5zM8 6v3m0 2.5v.1",
-  minimize: "M3 8h10",
-  maximize: "M3 3h10v10H3z",
+  minimize: "M3.6 8h8.8",
+  maximize: "M5.8 3.8h4.4a2 2 0 0 1 2 2v4.4a2 2 0 0 1-2 2H5.8a2 2 0 0 1-2-2V5.8a2 2 0 0 1 2-2Z",
   expand: "M2 6V2h4M10 14h4v-4M2 2l4 4M14 14l-4-4",
   contract: "M2 2l4 4M2 6h4V2M14 14l-4-4M14 10h-4v4",
   swap: "M2 5h12m-3-3 3 3-3 3M14 11H2m3-3-3 3 3 3",
   restore: "M5 2h9v9M2 5h9v9H2z",
   arrow: "M3 8h10M9 4l4 4-4 4",
+  arrowLeft: "M13 8H3m4-4L3 8l4 4",
+  toolbarPin: "M8 2.3a.9.9 0 0 1 1.3 0l4.4 4.4a.9.9 0 0 1-1.3 1.3l-.3-.3-2.9 2.9-.3 2.1a.65.65 0 0 1-1.1.36L2.94 8.2a.65.65 0 0 1 .36-1.1l2.1-.3 2.9-2.9L8 3.6a.9.9 0 0 1 0-1.3ZM5.4 10.6 2 14",
+  toolbarLink: "M6.2 4.8H5.1a3.2 3.2 0 0 0 0 6.4h1.1m3.6 0h1.1a3.2 3.2 0 0 0 0-6.4H9.8M5.5 8h5",
+  toolbarExtension: "M3.6 3.6h1.8a1.75 1.75 0 1 1 3.5 0h1.8q1.7 0 1.7 1.7v1.8a1.75 1.75 0 1 1 0 3.5v1.8q0 1.7-1.7 1.7H8.9a1.75 1.75 0 1 0-3.5 0H3.6q-1.7 0-1.7-1.7v-1.8a1.75 1.75 0 1 0 0-3.5V5.3q0-1.7 1.7-1.7Z",
+  link: "M6 4.5H4.5a3.5 3.5 0 0 0 0 7H6M10 4.5h1.5a3.5 3.5 0 0 1 0 7H10M5 8h6",
   chevron: "m5 6 3 3 3-3",
   chevronUp: "m4 10 4-4 4 4",
   chevronDown: "m4 6 4 4 4-4",
@@ -71,6 +76,7 @@ const paths: Record<string, string> = {
   mediaMuted: "m11 6 4 4m0-4-4 4",
 };
 const fills: Record<string, string> = {
+  toolbarMore: "M4.5 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0M9 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0M13.5 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
   mediaPrevious: "M2 3a.7.7 0 1 1 1.4 0v10a.7.7 0 0 1-1.4 0zM14 3.9v8.2a1 1 0 0 1-1.5.86L4.8 8.86a1 1 0 0 1 0-1.72l7.7-4.1a1 1 0 0 1 1.5.86z",
   mediaNext: "M14 3a.7.7 0 1 0-1.4 0v10a.7.7 0 1 0 1.4 0zM2 3.9v8.2a1 1 0 0 0 1.5.86l7.7-4.1a1 1 0 0 0 0-1.72L3.5 3.04A1 1 0 0 0 2 3.9z",
   mediaPlay: "M4 2.9v10.2a1.2 1.2 0 0 0 1.8 1L14 9a1.2 1.2 0 0 0 0-2L5.8 1.9A1.2 1.2 0 0 0 4 2.9z",
@@ -96,5 +102,7 @@ fills.mediaMuted = fills.mediaVolume;
   >
     <path v-if="fills[name]" :d="fills[name]" fill="currentColor" stroke="none" />
     <path v-if="paths[name] || !fills[name]" :d="paths[name] || paths.globe" />
+    <path v-if="name === 'sidebar'" class="sidebar-icon-divider" d="M6 5v6" />
+    <path v-if="name === 'maximize'" class="caption-back" d="M6 6v-.95A1.45 1.45 0 0 1 7.45 3.6h3.5a1.45 1.45 0 0 1 1.45 1.45v3.5A1.45 1.45 0 0 1 10.95 10H10" />
   </svg>
 </template>

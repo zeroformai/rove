@@ -419,6 +419,10 @@ pub enum Command {
     #[serde(rename = "windowChrome")]
     WindowChrome {
         maximize: Rect,
+        #[serde(default, rename = "reduceMotion")]
+        reduce_motion: bool,
+        #[serde(default, rename = "disableHoverMotion")]
+        disable_hover_motion: bool,
         #[serde(default, rename = "dragRegions")]
         drag_regions: Vec<Rect>,
         #[serde(rename = "viewportWidth")]
@@ -656,7 +660,11 @@ pub enum Command {
     Duplicate { id: String },
     /// Write trusted UI text (a tab URL) to the Windows clipboard.
     #[serde(rename = "copyText")]
-    CopyText { text: String },
+    CopyText {
+        text: String,
+        #[serde(rename = "requestId")]
+        request_id: Option<String>,
+    },
     /// Zigzag's sidebar Clear: close faded tabs, else others, else this pair.
     #[serde(rename = "clearStep")]
     ClearStep,

@@ -368,6 +368,14 @@ impl App {
     }
 
     fn connect_titlebar(app: &Rc<RefCell<Self>>) {
+        let state = Rc::downgrade(app);
+        app.borrow().window.connect_is_maximized_notify(move |window| {
+            if let Some(app) = state.upgrade() {
+                if let Ok(app) = app.try_borrow() {
+                    app.emit(json!({"type":"windowState","maximized":window.is_maximized()}));
+                }
+            }
+        });
         let ui = app.borrow().ui.webview();
         let weak = Rc::downgrade(app);
         let start = Cell::new(None);
@@ -458,6 +466,7 @@ impl App {
             Command::Ready => {
                 updates::clean_previous();
                 self.publish();
+                self.emit(json!({"type":"windowState","maximized":self.window.is_maximized()}));
                 let items = self.downloads.items();
                 self.emit(json!({"type":"downloads","items":items}));
                 self.search.submit(String::new(), None);
@@ -654,8 +663,11 @@ impl App {
                     self.emit(json!({"type":"downloads","items":items}));
                 }
             }
-            Command::CopyText { text } => {
+            Command::CopyText { text, request_id } => {
                 gtk::Clipboard::get(&gdk::SELECTION_CLIPBOARD).set_text(&text);
+                if let Some(request_id) = request_id {
+                    self.emit(json!({"type":"copyResult","requestId":request_id,"ok":true}));
+                }
             }
             Command::TabSwitcher { input } => {
                 if let model::TabSwitcherInput::Step { reverse } = input {

@@ -158,7 +158,7 @@ for (const split of [false, true]) test(`native ${split ? "split" : "single"} pa
     })).toBeLessThan(0.1);
     const layout = await page.evaluate(() => window.__sidebarTest.layout!);
     expect(layout.liveResize).toBe(true);
-    expect(layout.primary.corners).toEqual(split ? [0, 0, 8, 8] : [7, 7, 7, 7]);
+    expect(layout.primary.corners).toEqual(split ? [0, 0, 8, 8] : [0, 0, 7, 7]);
     if (split) expect(layout.secondary?.corners).toEqual([0, 0, 8, 8]);
     expect(await page.evaluate(() => window.__sidebarTest.writes)).toEqual([]);
   }

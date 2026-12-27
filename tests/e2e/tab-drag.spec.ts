@@ -347,8 +347,8 @@ test("the glass guide follows the pointer across the midpoint and drops the tab 
     expect(Math.abs(rect.x + rect.width / 2 - (bounds.x + bounds.width * fraction))).toBeLessThan(1);
   }
   await page.mouse.up();
-  await expect(page.getByRole("region", { name: "左侧窗格" }).locator(".address-field")).toHaveText("beta.example");
-  await expect(page.getByRole("region", { name: "右侧窗格" }).locator(".address-field")).toHaveText("alpha.example");
+  await expect(page.getByRole("region", { name: "左侧窗格" }).locator(".address-field")).toHaveText("beta.example / beta");
+  await expect(page.getByRole("region", { name: "右侧窗格" }).locator(".address-field")).toHaveText("alpha.example / alpha");
   await expect(page.locator(".split-drop-target, .tab-drag-item")).toHaveCount(0);
 });
 
@@ -358,8 +358,8 @@ test("dragging a tab to the page creates a split and removes the drag affordance
   const area = page.locator(".page-area");
   const { width, height } = (await area.boundingBox())!;
   await row(page, "beta").dragTo(area, { targetPosition: { x: width * 0.75, y: height / 2 } });
-  await expect(page.getByRole("region", { name: "左侧窗格" }).locator(".address-field")).toHaveText("alpha.example");
-  await expect(page.getByRole("region", { name: "右侧窗格" }).locator(".address-field")).toHaveText("beta.example");
+  await expect(page.getByRole("region", { name: "左侧窗格" }).locator(".address-field")).toHaveText("alpha.example / alpha");
+  await expect(page.getByRole("region", { name: "右侧窗格" }).locator(".address-field")).toHaveText("beta.example / beta");
   await expect(page.locator(".split-drop-target, .tab-drag-item")).toHaveCount(0);
 });
 

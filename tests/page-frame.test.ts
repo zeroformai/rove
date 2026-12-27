@@ -26,7 +26,7 @@ describe("page frame from BrowserRootView", () => {
 
   it("floats the page by the card inset when borderless is off", () => {
     expect(pageArea({ ...frame, sidebarVisible: true, borderless: false })).toEqual({
-      x: 240, y: 8, width: 1032, height: 804,
+      x: 240, y: 4, width: 1036, height: 812,
     });
     expect(pageRadii({ ...frame, sidebarVisible: true, borderless: false })).toEqual([8, 8, 8, 8]);
   });
@@ -38,7 +38,7 @@ describe("page frame from BrowserRootView", () => {
     });
     expect(pageRadii({ ...frame, sidebarVisible: false, borderless: true })).toEqual([0, 0, 0, 0]);
     expect(pageArea({ ...frame, sidebarVisible: false, borderless: false })).toEqual({
-      x: 8, y: 8, width: 1264, height: 804,
+      x: 4, y: 4, width: 1272, height: 812,
     });
   });
 

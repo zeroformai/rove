@@ -140,6 +140,9 @@ function showMenu(e: MouseEvent, tab: Tab) {
         </button>
       </div>
     </template>
+    <div v-else class="titlebar-identity" data-window-drag data-chrome-motion="app-name">
+      <span class="app-name">Rove</span>
+    </div>
     <div class="sidebar-pages">
       <div ref="pageTrack" class="sidebar-page-track" :style="{ transform: b.spaceFormOpen ? `translateX(calc(-100% + ${editorPull}px))` : undefined }">
         <div class="sidebar-tabs-page" :inert="b.spaceFormOpen" :aria-hidden="b.spaceFormOpen">

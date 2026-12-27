@@ -127,7 +127,8 @@ test("find bar stays inside the page area at small and large sizes", async ({
   ]) {
     await page.setViewportSize(size);
     await page.keyboard.press("Control+f");
-    const area = await page.locator(".page-area").boundingBox();
+    await expect(page.locator(".sidebar-track")).toHaveCSS("width", size.width === 480 ? "216px" : "240px");
+    const area = await page.locator(".webview-slot").boundingBox();
     const bar = await page.locator(".find-bar").boundingBox();
     expect(bar!.x).toBeGreaterThanOrEqual(area!.x);
     expect(bar!.x + bar!.width).toBeLessThanOrEqual(area!.x + area!.width);

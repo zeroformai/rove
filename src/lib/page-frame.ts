@@ -3,7 +3,8 @@
 // Apache-2.0. Modified for Rove: the attached corner follows this window's
 // 12px radius, and the caption strip is laid out by the shell.
 
-export const CARD_INSET = 8;
+export const CARD_INSET = 4;
+const SPLIT_GAP = 8;
 export const CARD_RADIUS = 8;
 export const SPLIT_HAIRLINE = 1;
 
@@ -54,7 +55,7 @@ export function pageRadii(input: PageFrame): [number, number, number, number] {
 }
 
 export function splitGap(input: Pick<PageFrame, "sidebarVisible" | "borderless">): number {
-  return edgeToEdge(input) ? SPLIT_HAIRLINE : CARD_INSET;
+  return edgeToEdge(input) ? SPLIT_HAIRLINE : SPLIT_GAP;
 }
 
 export function seeThrough(value: number | null | undefined): number {

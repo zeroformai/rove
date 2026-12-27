@@ -196,7 +196,8 @@ kbd {
 }
 /* Native caption ink shares the shell's live background. Keep only one set of
    glyphs while retaining the DOM buttons for layout and accessibility. */
-:root[data-native]:not([data-platform="linux"]) .window-controls svg {
+:root[data-native]:not([data-platform="linux"]) .window-controls svg,
+:root[data-native]:not([data-platform="linux"]) .window-controls button::before {
   visibility: hidden;
 }
 .browser-shell.glass {
@@ -223,45 +224,63 @@ kbd {
   --frame: #000;
 }
 .titlebar {
-  height: var(--titlebar-block);
-  display: grid;
-  grid-template-columns: clamp(64px, calc(100vw - var(--address-toolbar-space, 400px)), var(--sidebar-width)) minmax(0, 1fr) auto;
-  align-items: start;
+  container: titlebar / inline-size;
+  display: flex;
+  flex: 0 0 var(--titlebar-height);
+  align-items: center;
+  box-shadow: inset 0 -1px var(--separator);
   user-select: none;
 }
-.titlebar-identity,
-.browser-toolbar {
-  height: var(--titlebar-height);
-  margin-top: var(--chrome-inset);
+.browser-shell > .titlebar {
+  height: var(--titlebar-block);
+  justify-content: space-between;
+  box-shadow: none;
 }
 .titlebar-identity {
-  min-width: 0;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   padding-left: 12px;
+  user-select: none;
 }
-.collapsed .titlebar {
-  grid-template-columns: 64px minmax(0, 1fr) auto;
+.sidebar .titlebar-identity {
+  height: calc(32px - var(--card-inset));
+  padding: 0 6px;
+}
+.browser-toolbar,
+.pane-header {
+  container: toolbar / inline-size;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .browser-toolbar {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(82px, 1fr) minmax(0, 480px) minmax(20px, 1fr);
-  align-items: center;
-  gap: 12px;
-  padding: 0 8px 0 6px;
+  flex: 1;
+  height: 100%;
+  /* Reserve a draggable strip before the native caption buttons. */
+  padding: 0 clamp(6px, 4cqw - 12px, 48px) 0 5px;
+}
+:is(.browser-toolbar, .pane-header, .titlebar) .icon-button {
+  width: var(--toolbar-button);
+  height: var(--toolbar-button);
+}
+:is(.browser-toolbar, .pane-header) button:focus-visible {
+  outline-offset: -2px;
+}
+:is(.browser-toolbar, .pane-header) button:is(:hover, :focus-visible) svg {
+  color: var(--ink);
 }
 .browser-navigation {
   app-region: no-drag;
   display: flex;
-  justify-self: start;
   gap: 2px;
 }
 .toolbar-actions {
   display: flex;
   align-items: center;
-  justify-self: start;
 }
+.toolbar-actions:empty { display: none; }
 .app-name {
   font-size: 12px;
   font-weight: 500;
@@ -276,57 +295,78 @@ kbd {
   display: flex;
   align-items: center;
   height: var(--titlebar-height);
-  margin-top: var(--chrome-inset);
   padding-inline: 3px 7px;
 }
 .pinned-extension[aria-expanded="true"] { background: var(--hover); }
-.titlebar:has(.pinned-extensions) { --address-toolbar-space: 466px; }
-.titlebar:has(.pinned-extensions) .browser-toolbar {
-  grid-template-columns: minmax(max-content, 1fr) minmax(28px, 480px) minmax(max-content, 1fr);
-  gap: clamp(4px, 1vw, 12px);
-}
 .window-controls {
   app-region: no-drag;
   transform-origin: top left;
   display: flex;
-  height: var(--titlebar-block);
+  height: var(--titlebar-height);
   position: relative;
   z-index: 2;
 }
 .window-controls button {
-  width: 46px;
+  width: 40px;
   display: grid;
   place-items: center;
-  padding-top: var(--chrome-inset);
+  position: relative;
   border-radius: 0;
 }
-.window-controls button:hover {
-  background: var(--hover);
+.browser-shell > .titlebar .window-controls {
+  height: var(--titlebar-block);
 }
-.window-controls .window-close:hover {
+.browser-shell > .titlebar .window-controls button {
+  width: 46px;
+  padding-top: var(--chrome-inset);
+}
+@container titlebar (width < 560px) {
+  .titlebar-actions .pinned-extensions { display: none; }
+  .window-controls button { width: clamp(24px, 8cqw, 40px); }
+  .browser-toolbar { gap: 3px; padding-inline: 3px; }
+}
+/* Match the navigation buttons without reducing the native hit targets. */
+.window-controls button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: min(36px, 100% - 4px);
+  height: min(36px, 100% - 4px);
+  border-radius: 6px;
+  pointer-events: none;
+  background: var(--hover);
+  opacity: 0;
+}
+.window-controls button:hover::before {
+  opacity: 1;
+}
+.window-controls .window-close::before {
   background: #c42b1c;
-  color: #fff;
+}
+.window-controls button svg {
+  position: relative;
 }
 .window-close:hover svg {
   color: #fff;
 }
 .browser-body {
-  height: calc(100% - var(--titlebar-block));
+  height: 100%;
+  /* Native hit testing keeps the resize strip independent of this visual inset. */
+  padding-top: var(--card-inset);
   display: flex;
 }
 .split-shell {
   --titlebar-block: 0px;
-  --split-top: max(var(--chrome-inset), var(--card-inset));
+  --titlebar-height: 40px;
+  --toolbar-button: 32px;
   --split-caption-button: 28px;
   --split-caption-width: calc(3 * var(--split-caption-button));
-}
-.split-shell .browser-body {
-  padding-top: var(--split-top);
 }
 .split-window-chrome {
   position: absolute;
   z-index: 2;
-  top: calc(var(--split-top) + 1px);
+  top: calc(var(--card-inset) + 1px);
   left: calc(var(--sidebar-edge) + 30px);
   width: calc(var(--sidebar-width) - var(--sidebar-edge) - 38px);
   pointer-events: none;
@@ -362,13 +402,6 @@ kbd {
   flex-shrink: 1;
   min-width: 0;
 }
-/* Leave room for navigation and the address when the sidebar is closed. */
-.split-with-pinned-extensions.collapsed .page-pane:first-child {
-  container-type: inline-size;
-}
-@container (width < 360px) {
-  .pane-header .pinned-extensions { display: none; }
-}
 .chrome-outgoing {
   position: absolute;
   inset: 0;
@@ -386,6 +419,7 @@ kbd {
 :root[data-animations-off~="sidebarSlide"] { --sidebar-slide: 0ms; }
 .sidebar-track {
   position: relative;
+  max-width: calc(100% - 248px);
   display: flex;
   justify-content: flex-end;
   width: var(--sidebar-width);
@@ -459,9 +493,12 @@ kbd {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  padding: 0 var(--sidebar-edge);
+  padding: 0 var(--sidebar-edge) 0 var(--card-inset);
   user-select: none;
   transition: transform var(--sidebar-slide) var(--ease-out), opacity var(--sidebar-slide) var(--ease-out);
+}
+.sidebar-right .sidebar {
+  padding-inline: var(--sidebar-edge) var(--card-inset);
 }
 [data-sidebar-density="compact"] {
   --row-height: 26px;
@@ -496,20 +533,77 @@ kbd {
   align-items: center;
   margin-top: 1px;
 }
-.address-field {
+.address-bar {
   app-region: no-drag;
-  position: relative;
-  height: var(--toolbar-button);
-  min-width: 0;
-  width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  background: var(--field);
-  border-radius: var(--radius-control);
+  flex: 1;
+  height: var(--toolbar-button);
+  min-width: 0;
+  border-radius: var(--radius-field);
+}
+.address-bar:is(:hover, :has(:focus-visible)) {
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface));
+}
+/* Both suffixes start immediately after the host. Only the visible one takes up space. */
+.address-detail {
+  position: relative;
+  color: var(--quiet);
+}
+.address-bar:is(:hover, :has(:focus-visible)) .address-title,
+.address-bar:not(:hover, :has(:focus-visible)) .address-path {
+  --detail-fade: 60ms ease-in;
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+.address-value > svg {
+  position: absolute;
+}
+.address-bar:not(:hover, :has(:focus-visible)) .address-value > svg {
+  visibility: hidden;
+  opacity: 0;
+}
+.address-bar:is(:hover, :has(:focus-visible)) .address-value > svg + .address-label {
+  padding-left: 24px;
+}
+/* Keep tools right-aligned during fade-out and reachable via Tab. */
+.address-bar:not(:hover, :has(:focus-visible)) .address-tools {
+  width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.address-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  overflow: hidden;
+  padding: 0 12px;
+  border-radius: inherit;
+  font-size: 14px;
   text-align: left;
 }
+.address-value,
+.address-copy {
+  grid-area: 1 / 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.address-copy {
+  gap: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.address-copy svg { color: #16804c; }
+:root[data-theme="dark"] .address-copy svg { color: #67d69e; }
 .address-label {
   flex: 1;
   min-width: 0;
@@ -517,8 +611,19 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.address-field:hover {
-  background: var(--field-hover);
+.address-tools {
+  display: flex;
+  justify-content: flex-end;
+  /* Match the navigation row's 38px spacing while the address has room. */
+  gap: clamp(0px, 6cqw - 24px, 6px);
+  margin-right: 2px;
+  --toolbar-button: 32px;
+}
+.address-tools .icon-button:hover {
+  background: var(--separator);
+}
+.address-tools [aria-pressed="true"] svg {
+  color: var(--accent);
 }
 .address-loading {
   position: absolute;
@@ -995,6 +1100,7 @@ kbd {
   box-shadow: none;
 }
 .page-area.split {
+  container: split-area / inline-size;
   border-color: transparent;
   background: transparent;
   box-shadow: none;
@@ -1018,15 +1124,14 @@ kbd {
 .pane-header {
   height: var(--titlebar-height);
   flex-shrink: 0;
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, 1.5fr) minmax(max-content, 1fr);
-  align-items: center;
   gap: 4px;
   background: var(--surface);
-  font-size: 12px;
   border-bottom: 1px solid var(--separator);
   padding: 0 4px;
   user-select: none;
+}
+.page-pane :is(.titlebar, .pane-header) {
+  --hover: var(--separator);
 }
 .collapsed .split-divider + .page-pane .pane-header {
   padding-right: calc(var(--split-caption-width) + 6px);
@@ -1034,33 +1139,46 @@ kbd {
 .pane-header .browser-navigation {
   gap: 0;
 }
-.pane-header .icon-button {
-  width: 23px;
-  height: 24px;
-}
 .pane-header .address-field {
-  height: 22px;
-  max-width: 144px;
-  justify-self: center;
-  padding-inline: 5px;
-  background: color-mix(in srgb, var(--ink) 5%, var(--surface));
-  color: var(--quiet);
-  text-align: center;
+  padding-inline: 8px;
+  font-size: 13px;
 }
-.pane-header .address-field:hover {
-  background: color-mix(in srgb, var(--ink) 9%, var(--surface));
+/* Size each pane against the space left after native window controls. */
+@container toolbar (width < 400px) {
+  .address-tools, .pane-header .pinned-extensions { display: none; }
 }
-.pane-header .toolbar-actions {
-  justify-self: end;
+@container toolbar (width < 300px) {
+  .browser-navigation { gap: 0; }
+  :is(.browser-navigation, .toolbar-actions) .icon-button { width: 28px; }
+  .address-field { padding-inline: 6px; }
+}
+@container toolbar (width < 224px) {
+  :is(.browser-navigation, .toolbar-actions) .icon-button { width: 22px; }
+  :is(.browser-navigation, .toolbar-actions) > .icon-button > svg,
+  .navigation-reload { width: 17px; height: 17px; }
+  .pane-header .address-field { padding-inline: 3px; }
+}
+@container toolbar (width < 190px) {
+  :is(.browser-navigation, .toolbar-actions) .icon-button { width: 20px; }
+}
+/* At the minimum window width use two compact rows so navigation remains reachable. */
+@container split-area (width < 366px) {
+  .pane-header {
+    height: 54px;
+    flex-wrap: wrap;
+    gap: 0 2px;
+    --toolbar-button: 24px;
+  }
+  .pane-header .browser-navigation {
+    width: 100%;
+    justify-content: space-evenly;
+  }
+  .pane-header .browser-navigation .icon-button { flex: 1; }
+  .find-bar { top: 66px; }
 }
 @media (max-width: 600px) {
   .split-shell { --split-caption-button: 24px; }
-  .browser-shell .titlebar:has(.pinned-extensions) { grid-template-columns: 48px minmax(0, 1fr) auto; }
-  .titlebar:has(.pinned-extensions) .browser-toolbar { padding-inline: 4px; }
-  .pinned-extensions { padding-inline: 0 3px; }
-  .pinned-extension { width: 23px; }
   .pane-header { gap: 2px; }
-  .pane-header .icon-button { width: 20px; }
 }
 .split-divider {
   position: relative;
@@ -1166,7 +1284,7 @@ kbd {
   color: var(--quiet);
 }
 .reveal-sidebar {
-  margin: 8px 6px;
+  margin: var(--card-inset);
   flex-shrink: 0;
 }
 .split-drop-backdrop {
@@ -1235,6 +1353,7 @@ html[data-popup], html[data-popup] body, html[data-popup] #app { background: tra
   height: 40px;
 }
 .find-bar-split { width: min(450px, calc(100% - 24px)); }
+.page-area > .find-bar { top: calc(var(--titlebar-height) + 12px); }
 .find-panes { display: flex; gap: 2px; flex-shrink: 0; }
 .find-scope {
   flex-shrink: 0;

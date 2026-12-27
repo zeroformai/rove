@@ -5542,6 +5542,8 @@ impl App {
             }
             Command::WindowChrome {
                 maximize,
+                reduce_motion,
+                disable_hover_motion,
                 drag_regions,
                 viewport_width,
                 anchor_left,
@@ -5551,6 +5553,7 @@ impl App {
             } => {
                 if let (Some(caption), Some(window)) = (&self.caption, &self.window) {
                     caption.set_drag_regions(&drag_regions);
+                    caption.set_motion_preferences(reduce_motion, disable_hover_motion);
                     if let Err(e) = caption.update(
                         maximize,
                         viewport_width,
@@ -6224,14 +6227,17 @@ impl App {
                 }
                 return;
             }
-            Command::CopyText { text } => {
-                if text.is_empty() || text.len() > 8192 {
-                    self.error("无法复制这个链接");
-                    return;
+            Command::CopyText { text, request_id } => {
+                let result = match self.window_hwnd() {
+                    Some(owner) if !text.is_empty() && text.len() <= 8192 =>
+                        crate::clipboard::write_text(owner, &text).map_err(|e| format!("复制失败：{e}")),
+                    _ => Err("无法复制这个链接".to_owned()),
+                };
+                if let Some(request_id) = request_id {
+                    self.emit(json!({"type":"copyResult","requestId":request_id,"ok":result.is_ok()}));
                 }
-                let Some(owner) = self.window_hwnd() else { return };
-                if let Err(error) = crate::clipboard::write_text(owner, &text) {
-                    self.error(format!("复制失败：{error}"));
+                if let Err(message) = result {
+                    self.error(message);
                 }
                 return;
             }

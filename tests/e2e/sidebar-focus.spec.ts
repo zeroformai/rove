@@ -1,6 +1,26 @@
 import { expect, test } from "@playwright/test";
 import { initialState } from "../../src/lib/preview";
 
+test("the first navigation button toggles the same full sidebar mode as Ctrl+Shift+F", async ({ page }) => {
+  await page.goto("/");
+  const toggle = page.locator(".browser-navigation button").first();
+  await expect(toggle).toHaveAccessibleName("完全收起或展开侧栏");
+  await expect(toggle).toHaveAttribute("title", /Ctrl\s*\+\s*Shift\s*\+\s*F/);
+  await expect(page.locator(".address-field svg")).toBeHidden();
+  await page.locator(".address-bar").hover();
+  await expect(page.locator(".address-field svg")).toBeVisible();
+  await toggle.click();
+  await expect(page.locator(".browser-shell")).toHaveClass(/sidebar-hidden/);
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".reveal-sidebar")).toHaveCount(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Control+Shift+f");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(page.locator(".sidebar-track")).toHaveCSS("width", "240px");
+});
+
 test("Ctrl+Shift+F fully hides the sidebar and restores it without opening Find", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("Control+Shift+f");
@@ -12,12 +32,12 @@ test("Ctrl+Shift+F fully hides the sidebar and restores it without opening Find"
   await expect.poll(() => page.locator(".page-area").evaluate(e => {
     const rect = e.getBoundingClientRect();
     return { left: rect.left, right: innerWidth - rect.right };
-  })).toEqual({ left: 8, right: 8 });
+  })).toEqual({ left: 4, right: 4 });
   await page.setViewportSize({ width: 480, height: 400 });
   await expect.poll(() => page.locator(".page-area").evaluate(e => {
     const rect = e.getBoundingClientRect();
     return { left: rect.left, right: innerWidth - rect.right };
-  })).toEqual({ left: 8, right: 8 });
+  })).toEqual({ left: 4, right: 4 });
   await page.setViewportSize({ width: 1280, height: 820 });
   await page.keyboard.press("Control+Shift+f");
   await expect(page.locator(".sidebar-track")).toHaveCSS("width", "240px");
@@ -29,25 +49,27 @@ test("Ctrl+Shift+F fully hides the sidebar and restores it without opening Find"
   await expect(page.locator(".sidebar-track")).toHaveCSS("width", "240px");
 });
 
-test("the sidebar reverses mid-flight while the page only blurs", async ({ page }) => {
+test("the icon divider tracks the sidebar through a reversal while the page only blurs", async ({ page }) => {
   await page.goto("/");
   // Observe and reverse in the same browser frame, so automation latency cannot
   // accidentally turn the reversal into a second toggle after completion.
   const middle = await page.evaluate(async () => {
     document.documentElement.style.setProperty("--motion-slide", "600ms");
     const track = document.querySelector(".sidebar-track")!;
+    const divider = document.querySelector(".sidebar-focus-toggle .sidebar-icon-divider")!;
     const area = document.querySelector(".page-area")!;
     const slot = document.querySelector(".page-pane > .webview-slot")!;
     const toggle = () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true, bubbles: true }));
     toggle();
-    return await new Promise<{ width: number; blur: number; transform: string }>(resolve => {
+    return await new Promise<{ width: number; blur: number; transform: string; shift: number }>(resolve => {
       const sample = () => {
         const width = track.getBoundingClientRect().width;
         const blur = parseFloat(getComputedStyle(slot).filter.replace("blur(", "")) || 0;
         if (width < 220 && blur > 0.2) {
           const transform = getComputedStyle(area).transform;
+          const shift = new DOMMatrix(getComputedStyle(divider).transform).e;
           toggle();
-          resolve({ width, blur, transform });
+          resolve({ width, blur, transform, shift });
         } else requestAnimationFrame(sample);
       };
       requestAnimationFrame(sample);
@@ -56,7 +78,9 @@ test("the sidebar reverses mid-flight while the page only blurs", async ({ page 
   expect(middle.width).toBeGreaterThan(0);
   expect(middle.width).toBeLessThan(220);
   expect(middle.transform).toBe("none");
+  expect(middle.shift).toBeCloseTo(-1.9 * (1 - middle.width / 240), 1);
   await expect(page.locator(".sidebar-track")).toHaveCSS("width", "240px");
+  await expect(page.locator(".sidebar-focus-toggle .sidebar-icon-divider")).toHaveCSS("transform", "none");
   await expect(page.locator(".page-area")).not.toHaveClass(/sidebar-motion-preview/);
   await expect(page.locator(".page-area")).toHaveCSS("transform", "none");
   await expect(page.locator(".page-pane > .webview-slot").first()).toHaveCSS("filter", "none");
@@ -90,9 +114,9 @@ for (const split of [false, true]) test(`native ${split ? "split" : "single"} la
   await expect(page.getByRole("button", { name: "展开侧栏", exact: true })).toHaveCount(0);
   await expect.poll(async () => (await samples()).at(-1)?.sidebarMotion).toBe(false);
   const collapsed = (await samples()).at(-1)!;
-  expect(collapsed.primary.x).toBe(9);
+  expect(collapsed.primary.x).toBe(5);
   const lastPane = await page.locator(".page-pane > .webview-slot").last().boundingBox();
-  expect(1280 - lastPane!.x - lastPane!.width).toBe(9);
+  expect(1280 - lastPane!.x - lastPane!.width).toBe(5);
   expect((await samples()).some(s => s.sidebarMotion && s.primary.x > 1 && s.primary.x < 336)).toBe(true);
   if (split) expect((await samples()).filter(s => s.sidebarMotion).every(s => s.secondary && s.secondary.width > 0)).toBe(true);
   await page.keyboard.press("Control+Shift+f");
@@ -104,6 +128,7 @@ test("reduced motion settles fully hidden mode without a perspective transform",
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.keyboard.press("Control+Shift+f");
+  expect(await page.locator(".sidebar-focus-toggle .sidebar-icon-divider").evaluate(el => el.getAnimations().length)).toBe(0);
   await expect(page.locator(".sidebar-track")).toHaveCSS("width", "0px");
   await expect(page.locator(".page-area")).toHaveCSS("transform", "none");
   await expect(page.locator(".page-pane > .webview-slot").first()).toHaveCSS("filter", "none");

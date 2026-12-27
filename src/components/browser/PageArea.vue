@@ -173,7 +173,10 @@ function layout() {
   }
   if (b.splitControls) positionSplitControls();
   const card = container.value.getBoundingClientRect();
-  const popup = { x: card.x + container.value.clientLeft, y: card.y + container.value.clientTop, width: container.value.clientWidth, height: container.value.clientHeight };
+  // Find, Peek and the command overlay are anchored to the web content, below the toolbar.
+  const top = primary.value.getBoundingClientRect().top;
+  const popup = { x: card.x + container.value.clientLeft, y: top, width: container.value.clientWidth,
+    height: Math.max(0, card.bottom - container.value.clientTop - top) };
   if (popup.x !== b.popupArea.x || popup.y !== b.popupArea.y || popup.width !== b.popupArea.width || popup.height !== b.popupArea.height)
     b.popupArea = popup;
 
@@ -328,6 +331,7 @@ function resize(e: PointerEvent) {
     :style="{ '--split-ratio': ratio }"
   >
     <div ref="leftPane" class="page-pane" :role="other ? 'region' : undefined" :aria-label="other ? b.t('左侧窗格') : undefined">
+      <slot name="titlebar" />
       <PageToolbar v-if="other && b.active" :pane="b.active" data-chrome-motion="left-pane">
         <PinnedExtensions v-if="b.state.sidebarCollapsed" />
         <button v-if="!b.inPrivate"
@@ -336,7 +340,7 @@ function resize(e: PointerEvent) {
           :aria-label="b.t('固定分屏组合')"
           @click="!b.active.pinned && b.send({ type: 'pin' })"
         >
-          <Icon name="pin" :size="13" />
+          <Icon name="toolbarPin" :size="20" />
         </button>
       </PageToolbar>
       <div ref="primary" class="webview-slot" :data-page-dir="primaryDir">

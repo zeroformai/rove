@@ -17,6 +17,7 @@ declare global {
       observer?: ResizeObserver;
       paletteReads?: number;
       reduceMotion?: boolean;
+      copy?: { requestId: string; text: string };
     };
   }
 }
@@ -38,6 +39,7 @@ async function nativeShell(page: import("@playwright/test").Page, state: Browser
         if (command.type === "popupState" && command.popup?.popupArea) window.__windowTest.popupUpdates++;
         if (command.type === "overlay") window.__windowTest.overlays.push(command.visible);
         if (command.type === "windowChrome") window.__windowTest.chrome = command;
+        if (command.type === "copyText") window.__windowTest.copy = command;
         if (command.type === "resizeAppearance") window.__windowTest.reduceMotion = command.reduceMotion;
         if (command.type === "glass") {
           window.__windowTest.glass.push(command.enabled);
@@ -312,10 +314,11 @@ test("reduced transparency keeps custom glass gradients opaque", async ({ page }
   expect(alpha).toBe(255);
 });
 
-test("native caption geometry keeps three equal buttons flush with the window edge", async ({ page }) => {
+test("native caption buttons stay inside the page frame alongside the navigation controls", async ({ page }) => {
   await nativeShell(page, initialState());
   for (const width of [1280, 480, 960]) {
     await page.setViewportSize({ width, height: 820 });
+    await expect(page.locator(".sidebar-track")).toHaveCSS("width", width === 480 ? "216px" : "240px");
     await expect.poll(() => page.evaluate(() => window.__windowTest.chrome?.viewportWidth)).toBe(width);
     const buttons = await page.locator('.window-controls button').evaluateAll(buttons =>
       buttons.map(button => {
@@ -323,17 +326,18 @@ test("native caption geometry keeps three equal buttons flush with the window ed
         return { x, y, width, height };
       }),
     );
+    const captionWidth = width === 480 ? 24 : 40;
     expect(buttons).toEqual([0, 1, 2].map(index => ({
-      x: width - 138 + index * 46, y: 0, width: 46, height: 32,
+      x: width - 5 - (3 - index) * captionWidth, y: 5, width: captionWidth, height: 44,
     })));
     expect(await page.evaluate(() => window.__windowTest.chrome?.maximize)).toEqual(buttons[1]);
     const navigation = (await page.locator('.browser-navigation').boundingBox())!;
     const address = (await page.locator('.address-field').boundingBox())!;
-    expect(navigation.y).toBeGreaterThanOrEqual(0);
-    expect(navigation.y + navigation.height).toBeLessThanOrEqual(32);
-    expect(address.y).toBeGreaterThanOrEqual(0);
-    expect(address.y + address.height).toBeLessThanOrEqual(32);
-    expect(address.width).toBeGreaterThan(100);
+    expect(navigation.y).toBe(9);
+    expect(address.y).toBe(9);
+    expect(address.height).toBe(36);
+    expect(navigation.height).toBe(36);
+    expect(address.width).toBeGreaterThan(width === 480 ? 70 : 350);
     expect(navigation.x + navigation.width).toBeLessThan(address.x);
     expect(address.x + address.width).toBeLessThan(buttons[0]!.x);
   }
@@ -343,11 +347,12 @@ test("native titlebar dragging avoids WebView2 app-region windows and toolbar co
   await nativeShell(page, initialState());
   for (const width of [1280, 480, 960]) {
     await page.setViewportSize({ width, height: 820 });
+    await expect(page.locator(".sidebar-track")).toHaveCSS("width", width === 480 ? "216px" : "240px");
     await expect.poll(() => page.evaluate(() => window.__windowTest.chrome?.viewportWidth)).toBe(width);
     const regions = await page.evaluate(() => window.__windowTest.chrome!.dragRegions);
     expect(regions.length).toBeGreaterThan(0);
     expect(await page.locator('.titlebar').evaluate(el => getComputedStyle(el).getPropertyValue('app-region'))).not.toBe('drag');
-    const controls = await page.locator('.browser-navigation, .address-field, .window-controls').evaluateAll(elements => elements.map(el => {
+    const controls = await page.locator('.titlebar [data-window-control], .window-controls').evaluateAll(elements => elements.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       return { x, y, width, height };
     }));
@@ -360,6 +365,212 @@ test("native titlebar dragging avoids WebView2 app-region windows and toolbar co
   }
 });
 
+test("the idle address shows the domain and muted page title, with details on hover or keyboard focus", async ({ page }) => {
+  const state = initialState();
+  state.activeTab = "github";
+  const tab = state.tabs.find(t => t.id === state.activeTab)!;
+  Object.assign(tab, { url: "https://zeroformai.com/114514", title: "zeroformai 114514" });
+  await nativeShell(page, state);
+  const bar = page.locator(".address-bar");
+  const label = bar.locator(".address-label");
+  const idle = async () => {
+    await expect(label).toHaveText("zeroformai.com / zeroformai 114514", { useInnerText: true });
+    await expect(bar.locator(".address-title")).toHaveCSS("color", "rgba(0, 0, 0, 0.54)");
+    await expect(bar).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(bar.locator(".address-tools")).toBeHidden();
+    await expect(bar.locator(".address-path")).toBeHidden();
+  };
+  await idle();
+  await bar.hover();
+  await expect(label).toHaveText("zeroformai.com/114514", { useInnerText: true });
+  await expect(bar.locator(".address-tools")).toBeVisible();
+  const icons = await page.locator(".browser-toolbar .icon-button > svg").evaluateAll(nodes =>
+    nodes.map(svg => {
+      const { x, y, width, height } = svg.getBoundingClientRect();
+      const style = getComputedStyle(svg);
+      return { x, y, width, height, stroke: style.strokeWidth, cap: style.strokeLinecap };
+    }));
+  const [sidebar, back, forward, pin, link, more, extension] = icons;
+  const { x, ...appearance } = sidebar!;
+  for (const { x: _, ...icon } of [pin!, link!, more!, extension!]) expect(icon).toEqual(appearance);
+  expect(link!.x - pin!.x).toBe(back!.x - x);
+  expect(more!.x - link!.x).toBe(forward!.x - back!.x);
+  await expect(bar).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await page.mouse.move(0, 0);
+  await idle();
+  await page.locator(".browser-navigation button").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(bar.locator(".address-field")).toBeFocused();
+  await expect(bar.locator(".address-tools")).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(bar.locator(".address-tools button").first()).toBeFocused();
+});
+
+test("the address bar keeps web actions separate from address editing", async ({ page }) => {
+  await page.goto("/");
+  const url = "https://www.example.org:8443/docs/start?q=hello#chapter";
+  await page.keyboard.press("Control+l");
+  await page.getByRole("combobox").fill(url);
+  await page.keyboard.press("Enter");
+  const toolbar = page.locator(".page-pane > .titlebar");
+  await toolbar.locator(".address-bar").hover();
+  await expect(toolbar.locator(".address-label")).toHaveText("example.org:8443/docs/start?q=hello#chapter", { useInnerText: true });
+  await expect(toolbar.locator(".address-path")).toHaveText("/docs/start?q=hello#chapter");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => { document.body.dataset.copied = text; } },
+    });
+  });
+  await toolbar.getByRole("button", { name: "复制链接" }).click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", url);
+  const confirmation = toolbar.locator(".address-copy");
+  await expect(confirmation).toHaveText("已复制到剪贴板");
+  await expect(confirmation.locator("svg")).toBeVisible();
+  await expect(toolbar.locator(".address-value")).toHaveCount(0);
+  await expect(page.locator(".action-toast")).toHaveCount(0);
+  await expect(confirmation).toHaveCount(0);
+  await expect(toolbar.locator(".address-label")).toHaveText("example.org:8443/docs/start?q=hello#chapter", { useInnerText: true });
+  await toolbar.getByRole("button", { name: "固定标签页" }).click();
+  await expect(toolbar.getByRole("button", { name: "取消固定" })).toHaveAttribute("aria-pressed", "true");
+  await toolbar.getByRole("button", { name: "标签页菜单" }).click();
+  await expect(page.getByRole("menuitem", { name: "复制链接" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await toolbar.locator(".address-field").click();
+  await expect(page.getByRole("combobox")).toHaveValue(url);
+});
+
+test("caption hover fades a rounded inset without changing the button bounds", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const buttons = page.locator(".window-controls button");
+  await expect(buttons).toHaveCount(3);
+  const navigation = page.locator(".browser-navigation button").first();
+  await navigation.hover();
+  const navFill = await navigation.evaluate(el => getComputedStyle(el).backgroundColor);
+  for (const [index, button] of (await buttons.all()).entries()) {
+    const before = await button.boundingBox();
+    const opacity = () => button.evaluate(el => getComputedStyle(el, "::before").opacity);
+    await button.hover();
+    await expect.poll(opacity).toBe("1");
+    const fill = await button.evaluate(el => {
+      const style = getComputedStyle(el, "::before");
+      return [style.width, style.height, style.borderRadius, style.transitionDuration, style.backgroundColor];
+    });
+    expect(fill).toEqual(["36px", "36px", "6px", "0.15s", index === 2 ? "rgb(196, 43, 28)" : navFill]);
+    if (index === 2) await expect(button.locator("svg")).toHaveCSS("color", "rgb(255, 255, 255)");
+    expect(await button.boundingBox()).toEqual(before);
+    await page.mouse.move(20, 240);
+    await expect.poll(opacity).toBe("0");
+  }
+});
+
+test("caption buttons press in place and the restore outline follows window state", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const buttons = page.locator(".window-controls button");
+  await expect(buttons).toHaveCount(3);
+  for (const button of await buttons.all()) {
+    await button.hover();
+    const before = await button.boundingBox();
+    await page.mouse.down();
+    await expect(button.locator("svg")).toHaveCSS("transform", "matrix(0.72, 0, 0, 0.72, 0, 0)");
+    expect(await button.boundingBox()).toEqual(before);
+    await page.mouse.move(50, 200);
+    await page.mouse.up();
+    await expect(button.locator("svg")).toHaveCSS("transform", "none");
+  }
+  const rear = buttons.nth(1).locator(".caption-back");
+  await expect(rear).toHaveCSS("opacity", "0");
+  await buttons.nth(1).click();
+  await expect(rear).toHaveCSS("opacity", "1");
+  await expect(rear).toHaveCSS("transition-duration", "0.2s, 0.16s, 0.2s");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => window.__ERA_RECEIVE__!({ type: "windowState", maximized: false }));
+  await expect(rear).toHaveCSS("opacity", "0");
+  await expect(page.locator(".window-controls")).not.toHaveClass(/caption-motion/);
+  expect(await rear.evaluate(el => el.getAnimations().length)).toBe(0);
+});
+
+test("right toolbar actions share the reload press and respect reduced motion", async ({ page }) => {
+  const state = initialState();
+  state.activeTab = "github";
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await nativeShell(page, state);
+  await page.locator(".address-bar").hover();
+  const actions = page.locator(".address-tools button, .toolbar-actions .extension-menu-trigger");
+  await expect(actions).toHaveCount(4);
+  const scales = await actions.evaluateAll(buttons => buttons.map(button => {
+    const icon = button.firstElementChild!;
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    icon.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const animations = icon.getAnimations();
+    const press = animations[0]!;
+    press.pause();
+    press.currentTime = 55;
+    const scale = new DOMMatrix(getComputedStyle(icon).transform).a;
+    press.finish();
+    return { count: animations.length, scale, duration: press.effect!.getTiming().duration };
+  }));
+  for (const motion of scales) {
+    expect(motion.count).toBe(1);
+    expect(motion.scale).toBeCloseTo(.72, 1);
+    expect(motion.duration).toBe(240);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => page.evaluate(() => window.__windowTest.reduceMotion)).toBe(true);
+  expect(await actions.evaluateAll(buttons => buttons.map(button => {
+    (button as HTMLButtonElement).click();
+    return button.firstElementChild!.getAnimations().length;
+  }))).toEqual([0, 0, 0, 0]);
+});
+
+test("copy feedback waits for the latest clipboard receipt and never follows a tab change", async ({ page }) => {
+  const state = initialState();
+  state.activeTab = "github";
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await nativeShell(page, state);
+  const bar = page.locator(".address-bar");
+  const notice = bar.locator(".address-copy");
+  const copy = async () => {
+    await bar.hover();
+    await bar.getByRole("button", { name: "复制链接" }).click();
+    return page.evaluate(() => window.__windowTest.copy!.requestId);
+  };
+  const reply = (requestId: string, ok: boolean) => page.evaluate(({ requestId, ok }) =>
+    window.__ERA_RECEIVE__!({ type: "copyResult", requestId, ok }), { requestId, ok });
+  const first = await copy();
+  const second = await copy();
+  await reply(first, true);
+  await expect(notice).toHaveCount(0);
+  await reply(second, false);
+  await expect(notice).toHaveCount(0);
+  await reply(await copy(), true);
+  await expect(notice).toHaveText("已复制到剪贴板");
+  expect(await notice.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  const pending = await copy();
+  state.activeTab = "wiki";
+  await page.evaluate(state => window.__ERA_RECEIVE__!({ type: "state", state }), state);
+  await reply(pending, true);
+  await expect(notice).toHaveCount(0);
+  await expect(bar.locator(".address-host")).toHaveText("en.wikipedia.org");
+});
+
+test("narrow split panes keep navigation, address and close controls clickable", async ({ page }) => {
+  const state = initialState();
+  state.activeTab = "github";
+  state.tabs.find(tab => tab.id === "github")!.splitWith = "wiki";
+  await page.setViewportSize({ width: 480, height: 400 });
+  await nativeShell(page, state);
+  for (const pane of await page.locator(".page-pane").all()) {
+    await expect(pane.locator(".browser-navigation")).toBeVisible();
+    expect(await pane.locator("button").evaluateAll(buttons => buttons.every(button => {
+      const rect = button.getBoundingClientRect();
+      return rect.width >= 20 && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+    }))).toBe(true);
+  }
+  expect(await page.evaluate(() => window.__windowTest.chrome!.dragRegions.every(r => r.y + r.height <= 64))).toBe(true);
+});
+
 test("both address bars follow the native split seam during sidebar capture", async ({ page }) => {
   const state = initialState();
   state.activeTab = "github";
@@ -369,7 +580,8 @@ test("both address bars follow the native split seam during sidebar capture", as
   const original = await page.locator(".pane-header .address-field").evaluateAll(nodes =>
     nodes.map(node => node.getBoundingClientRect().x));
   for (const width of [384, 480, 320]) {
-    const leftWidth = Math.min(Math.floor((1262 - width) * 0.72), 1262 - width - 260);
+    const available = 1280 - width - 4 - 2 - 8; // outer inset, borders and divider
+    const leftWidth = Math.min(Math.floor(available * 0.72), available - 260);
     const headers = await page.evaluate(({ width, leftWidth }) => {
       window.__ERA_RECEIVE__!({ type: "sidebarResize", resizing: true, width, leftWidth });
       return [...document.querySelectorAll(".page-pane .pane-header")].map(node => {
@@ -378,7 +590,7 @@ test("both address bars follow the native split seam during sidebar capture", as
       });
     }, { width, leftWidth });
     expect(headers[0]!.slice(0, 2)).toEqual([width + 1, leftWidth]);
-    expect(headers[1]!.slice(0, 2)).toEqual([width + leftWidth + 9, 1262 - width - leftWidth]);
+    expect(headers[1]!.slice(0, 2)).toEqual([width + leftWidth + 9, available - leftWidth]);
     headers.forEach((header, i) => expect(header[2]).not.toBe(original[i]));
   }
   await page.evaluate(() => window.__ERA_RECEIVE__!({ type: "sidebarResize", width: 240, resizing: false }));
@@ -417,14 +629,14 @@ test("native gradients fill the outer frame and caption ink retains its own alph
   // Native hover and glyphs are layered over the live gradient, so neither
   // may arrive precomposited onto the space's single fallback color.
   await expect.poll(() => page.evaluate(() => window.__windowTest.chrome?.foreground[3])).toBe(158);
-  expect(await page.evaluate(() => window.__windowTest.chrome?.hover[3])).toBe(97);
+  expect(await page.evaluate(() => window.__windowTest.chrome?.hover[3])).toBe(20);
   await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect.poll(() => page.evaluate(() => window.__windowTest.chrome?.foreground[3])).toBe(168);
-  expect(await page.evaluate(() => window.__windowTest.chrome?.hover[3])).toBe(13);
+  expect(await page.evaluate(() => window.__windowTest.chrome?.hover[3])).toBe(20);
 });
 
-test("restored chrome inset keeps the address field below the resize strip", async ({ page }) => {
+test("the frame stays at 4px while navigation buttons clear the native resize strip", async ({ page }) => {
   await nativeShell(page, initialState());
   await page.setViewportSize({ width: 1280, height: 820 });
   const place = (selector: string) => page.locator(selector).boundingBox();
@@ -432,13 +644,14 @@ test("restored chrome inset keeps the address field below the resize strip", asy
   const titlebar = (await place(".titlebar"))!;
   const address = (await place(".address-field"))!;
   const navigation = (await place(".browser-navigation"))!;
-  const body = (await place(".browser-body"))!;
-  expect(titlebar).toMatchObject({ y: 0, height: 38 });
+  const content = (await place(".webview-slot"))!;
+  expect(await place(".page-area")).toMatchObject({ y: 4, height: 812 });
+  expect(titlebar).toMatchObject({ y: 5, height: 44 });
   expect(address.y).toBeGreaterThanOrEqual(6);
-  expect(address.y + address.height).toBeLessThanOrEqual(titlebar.height);
+  expect(address.y + address.height).toBeLessThanOrEqual(content.y);
   expect(navigation.y).toBeGreaterThanOrEqual(6);
-  expect(navigation.y + navigation.height).toBeLessThanOrEqual(titlebar.height);
-  expect(body.y).toBe(titlebar.height);
+  expect(navigation.y + navigation.height).toBeLessThanOrEqual(content.y);
+  expect(content.y).toBe(titlebar.y + titlebar.height);
   const buttons = await page.locator(".window-controls button").evaluateAll((nodes) =>
     nodes.map((button) => {
       const { y, height } = button.getBoundingClientRect();
@@ -447,20 +660,18 @@ test("restored chrome inset keeps the address field below the resize strip", asy
     }),
   );
   expect(buttons.map(({ y, height }) => ({ y, height }))).toEqual([
-    { y: 0, height: 38 },
-    { y: 0, height: 38 },
-    { y: 0, height: 38 },
+    { y: 5, height: 44 },
+    { y: 5, height: 44 },
+    { y: 5, height: 44 },
   ]);
   const addressCenter = address.y + address.height / 2;
   for (const button of buttons) expect(Math.abs(button.iconCenter - addressCenter)).toBeLessThan(1);
   await page.evaluate(() => document.documentElement.style.setProperty("--chrome-inset", "0px"));
-  expect(await place(".titlebar")).toMatchObject({ y: 0, height: 32 });
-  expect((await page.locator(".window-controls button").first().boundingBox())!.height).toBe(32);
-  expect((await place(".address-field"))!.y).toBeGreaterThanOrEqual(0);
-  expect((await place(".address-field"))!.y).toBeLessThan(6);
+  expect(await place(".titlebar")).toEqual(titlebar);
+  expect(await place(".address-field")).toEqual(address);
 });
 
-test("restores the full-width titlebar and framed page even for a saved borderless session", async ({ page }) => {
+test("navigation and web content share one rounded page frame even for a saved borderless session", async ({ page }) => {
   await page.route("**/favicon.ico", route => route.abort());
   const state = initialState();
   state.borderless = true;
@@ -469,16 +680,22 @@ test("restores the full-width titlebar and framed page even for a saved borderle
   const name = (await page.locator('.app-name').boundingBox())!;
   const sidebar = (await page.locator('.sidebar-track').boundingBox())!;
   const area = (await page.locator('.page-area').boundingBox())!;
-  expect(titlebar).toMatchObject({ x: 0, y: 0, width: 1280, height: 32 });
-  expect(name.x).toBe(12);
-  expect(sidebar).toMatchObject({ x: 0, y: 32, width: 240, height: 788 });
+  await expect(page.locator(".page-area > .page-pane > .titlebar + .webview-slot")).toHaveCount(1);
+  expect(titlebar).toEqual({ x: 241, y: 5, width: 1034, height: 44 });
+  const slot = (await page.locator(".webview-slot").boundingBox())!;
+  expect(slot).toEqual({ x: titlebar.x, y: titlebar.y + titlebar.height, width: titlebar.width, height: 766 });
+  expect(await page.evaluate(() => window.__windowTest.layout!.primary)).toMatchObject({
+    ...slot, corners: [0, 0, 7, 7],
+  });
+  expect(name.x).toBe(10);
+  expect(sidebar).toMatchObject({ x: 0, y: 4, width: 240, height: 816 });
   const heading = (await page.locator('.sidebar-header .space-name').boundingBox())!;
   const favorites = (await page.locator('.favorites').boundingBox())!;
   expect(heading.y).toBeGreaterThanOrEqual(sidebar.y);
   expect(heading.y + heading.height).toBeLessThanOrEqual(favorites.y);
   await expect(page.locator('.sidebar .address-field, .sidebar .browser-navigation, .space-list .space-name')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '折叠侧栏', exact: true })).toHaveCount(0);
-  expect(area).toMatchObject({ x: 240, y: 32, width: 1032, height: 780 });
+  expect(area).toMatchObject({ x: 240, y: 4, width: 1036, height: 812 });
   expect(await page.locator('.page-area').evaluate(e => getComputedStyle(e).borderRadius)).toBe('8px');
   expect(await page.locator('.browser-shell').getAttribute('class')).not.toContain('borderless');
   const content = (await page.locator('.nt-home').boundingBox())!;

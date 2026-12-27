@@ -273,7 +273,7 @@ onBeforeUnmount(() => {
     }"
     :style="shellStyle"
   >
-    <WindowControls ref="windowControls" :split="split" :reduce-motion="reduceMotion || !b.animationOn('windowControls')" />
+    <WindowControls v-if="b.onboardingOpen" :split="false" reduce-motion />
     <span class="read-aloud-status" aria-live="polite" aria-atomic="true">{{ b.readAloud?.phase === 'loading' ? b.t('正在准备朗读')
       : b.readAloud?.phase === 'speaking' ? b.t('正在朗读') : b.readAloud?.phase === 'paused' ? b.t('朗读已暂停') : '' }}</span>
     <OnboardingPage v-if="b.onboardingOpen" />
@@ -295,7 +295,19 @@ onBeforeUnmount(() => {
         @click="b.send({ type: 'sidebar' })"
       >
         <Icon name="sidebar" /></button
-      ><PageArea ref="pageArea" :sidebar-right="sidebarRight" :switching-side="switchingSide" @sidebar-closed="commitSidebarSide"><CommandBar v-if="!b.nativePopup" /><FindBar v-if="!b.nativePopup" /><StatusToast v-if="!b.nativePopup" /><ActionToast v-if="!b.nativePopup" /></PageArea>
+      >
+      <PageArea ref="pageArea" :sidebar-right="sidebarRight" :switching-side="switchingSide" @sidebar-closed="commitSidebarSide">
+        <template #titlebar>
+          <!-- In split view each pane owns its toolbar. Keep one set of native caption buttons. -->
+          <Teleport to=".browser-shell" defer :disabled="!split">
+            <WindowControls ref="windowControls" :split="split" :reduce-motion="reduceMotion || !b.animationOn('windowControls')" />
+          </Teleport>
+        </template>
+        <CommandBar v-if="!b.nativePopup" />
+        <FindBar v-if="!b.nativePopup" />
+        <StatusToast v-if="!b.nativePopup" />
+        <ActionToast v-if="!b.nativePopup" />
+      </PageArea>
     </div>
     <Desk v-if="!b.nativePopup" /><SettingsPanel v-if="!b.nativePopup" /><BrowserMenu v-if="!b.nativePopup" /><TabPreview v-if="!b.linux" />
     <TabSwitcher v-if="!b.nativePopup" />
