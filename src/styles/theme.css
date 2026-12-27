@@ -1964,48 +1964,42 @@ hr {
 .space-icon-trigger[aria-expanded="true"] {
   background: var(--hover);
 }
-.icon-picker-fold {
-  display: grid;
-  grid-template-rows: 1fr;
-  margin-block-start: var(--space-identity-gap);
-  overflow: clip;
-  overflow-clip-margin: 3px;
-}
-.icon-picker-fold[inert] {
-  grid-template-rows: 0fr;
-  margin-block-start: 0;
-  opacity: 0;
+.space-icon-layer {
+  position: fixed;
+  z-index: 101;
+  width: min(304px, calc(100vw - 24px));
 }
 .icon-picker {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 0;
-}
-.icon-picker > * {
-  flex-shrink: 0;
+  padding: 12px;
+  max-height: inherit;
+  user-select: none;
 }
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(8, 30px);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
+  max-height: 212px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .icon-grid button {
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
+  height: 32px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   color: var(--ink);
+  outline-offset: -2px;
 }
-.icon-grid button:hover,
+.icon-grid button:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
 .icon-grid button[aria-pressed="true"] {
-  background: var(--selected);
-}
-.icon-results {
-  max-height: 200px;
-  overflow: auto;
-  align-content: start;
+  background: var(--chosen);
 }
 .icon-empty {
   grid-column: 1 / -1;
@@ -2015,6 +2009,7 @@ hr {
   font-size: 12px;
 }
 .icon-search {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2025,9 +2020,7 @@ hr {
   background: color-mix(in srgb, var(--ink) 4.5%, transparent);
   color: var(--tertiary);
 }
-.icon-search input,
-.settings-panel .icon-search input,
-.settings-space-editor .icon-search input {
+.icon-search input {
   flex: 1;
   width: auto;
   min-width: 0;

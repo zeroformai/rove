@@ -13,7 +13,6 @@ const b = useBrowser();
 const id = b.space.id;
 const name = ref(b.space.name);
 const icon = ref(b.space.icon);
-const picking = ref(false);
 const look = ref(lookOf(b.space));
 let updatedName = name.value;
 
@@ -48,9 +47,8 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section v-if="embedded" class="space-editor-panel" role="region" :aria-label="b.t('编辑空间')">
-    <SpaceIdentityEditor :name="name" :icon="icon" v-model:picking="picking" @update:name="rename" @update:icon="setIcon" />
+    <SpaceIdentityEditor :name="name" :icon="icon" @update:name="rename" @update:icon="setIcon" />
     <SpaceLookEditor
-      v-show="!picking"
       :space="look"
       :dark="b.state.theme === 'dark'"
       @preview="preview"

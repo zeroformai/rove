@@ -54,7 +54,7 @@ function closeTheme(restoreFocus = false) {
   if (restoreFocus) themeButton.value?.focus();
 }
 watch(picking, (open) => { if (open) closeTheme(); });
-watch(() => props.inactive, (inactive) => { if (inactive) themeOpen.value = false; });
+watch(() => props.inactive, (inactive) => { if (inactive) { themeOpen.value = false; picking.value = false; } });
 function toggleTheme() {
   if (themeOpen.value) closeTheme();
   else {
@@ -75,7 +75,7 @@ function key(event: KeyboardEvent) {
 }
 function outside(event: PointerEvent) {
   const target = event.target;
-  if (props.inactive || !(target instanceof Element) || themePanel.value?.contains(target)) return;
+  if (props.inactive || !(target instanceof Element) || themePanel.value?.contains(target) || target.closest(".space-icon-layer")) return;
   if (!themeButton.value?.contains(target)) closeTheme();
   if (props.editing && !form.value?.closest(".sidebar")?.contains(target)) emit("dismiss", false);
 }
@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
         <p>{{ editing ? b.t('更改当前 Space 的名称、图标与主题。') : b.t('用 Space 整理你的标签页与浏览会话。') }}</p>
       </header>
       <div class="space-form-fields">
-        <SpaceIdentityEditor v-model:name="name" v-model:icon="icon" v-model:picking="picking" :placeholder="b.t('Space 名称')" />
+        <SpaceIdentityEditor v-model:name="name" v-model:icon="icon" v-model:picking="picking" :sidebar-editor="editing" :placeholder="b.t('Space 名称')" />
         <div class="space-form-profile"><span>{{ b.t('配置') }}</span><span>{{ b.t('默认') }}</span></div>
         <button ref="themeButton" type="button" class="space-theme-button" :aria-expanded="themeOpen" :aria-controls="`${id}-theme`" @click="toggleTheme">{{ b.t('主题…') }}</button>
       </div>

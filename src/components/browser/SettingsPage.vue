@@ -62,7 +62,6 @@ let focusCustomSearch = false;
 const editing = ref<string>(),
   spaceName = ref(""),
   spaceIcon = ref<string>(),
-  pickingIcon = ref(false),
   spaceLook = ref<LookFields>({ color: "sky" });
 const pending = ref<{
   kind: "space" | "update" | "data";
@@ -873,7 +872,6 @@ function editSpace(space?: Space) {
   editing.value = space?.id || "new";
   spaceName.value = space?.name || "";
   spaceIcon.value = space?.icon;
-  pickingIcon.value = false;
   const source = space ?? { color: "sky" as const };
   spaceLook.value = committed(openDraft(source, b.state.theme === "dark"), lookOf(source));
 }
@@ -1363,9 +1361,8 @@ onBeforeUnmount(() => window.removeEventListener("keydown", record, true));
           </button>
         </header>
         <form @submit.prevent="saveSpace">
-          <SpaceIdentityEditor v-model:name="spaceName" v-model:icon="spaceIcon" v-model:picking="pickingIcon" />
+          <SpaceIdentityEditor v-model:name="spaceName" v-model:icon="spaceIcon" />
           <SpaceLookEditor
-            v-show="!pickingIcon"
             :space="spaceLook"
             :dark="b.state.theme === 'dark'"
             @commit="spaceLook = $event"

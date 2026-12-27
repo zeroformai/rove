@@ -431,7 +431,6 @@ body > .tab-drag-folder { padding: 0 3px; }
 /* Only suppress the affected surface. Descendants may have their own animations. */
 :root[data-animations-off~="spaceName"] .sidebar-header :is(.space-glyph, .space-name),
 :root[data-animations-off~="spaceEffects"] :is(.look-effects-fold, .look-disclosure svg),
-:root[data-animations-off~="spaceIcons"] .space-form .icon-picker-fold,
 :root[data-animations-off~="tabShape"] :is(.tab-drag-item, .tab-drag-item .tab-picture, .tab-drag-item .tab-title),
 :root[data-animations-off~="tabAge"] .tab-row:not(.tab-drag-item) :is(.tab-picture, .tab-title),
 :root[data-animations-off~="tabSnapshot"] :is(.tab-hover-preview, .tab-preview-pane),

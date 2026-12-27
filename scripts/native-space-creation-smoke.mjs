@@ -130,6 +130,18 @@ try {
   const editor = ui.getByRole('dialog', { name: '编辑空间', exact: true });
   await expect(editor.getByRole('textbox', { name: '工作区名称', exact: true })).toHaveValue('Personal');
   assert.equal(await visibleWebviews(), visibleBefore, 'editing keeps the real website HWND visible');
+  const iconButton = editor.getByRole('button', { name: '选择图标', exact: true });
+  await iconButton.click();
+  await waitFor(() => ui.evaluate(() => {
+    const rect = window.__spaceCreationPopup.spaceIconRect;
+    const layer = document.querySelector('.space-icon-layer').getBoundingClientRect();
+    return rect?.width > 0 && rect.height > 0 && ['x', 'y', 'width', 'height'].every(key => rect[key] === layer[key]);
+  }), 'native cutout matches the icon bubble');
+  await expect(ui.locator('.icon-grid .kubai-icon-book')).toBeVisible();
+  assert.equal(await visibleWebviews(), visibleBefore, 'the icon bubble keeps the website visible');
+  await ui.keyboard.press('Escape');
+  await expect(iconButton).toBeFocused();
+  await waitFor(() => ui.evaluate(() => !window.__spaceCreationPopup.spaceIconRect), 'icon bubble cutout removed');
   const themeButton = editor.getByRole('button', { name: '主题…', exact: true });
   const theme = ui.getByRole('region', { name: 'Space 主题', exact: true });
   await themeButton.click();

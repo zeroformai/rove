@@ -88,11 +88,51 @@ test("creation owns a separate page, validates the name and cancels without chan
   await expect(page.getByRole("tab")).toHaveCount(oldTabs);
 });
 
+test("the icon bubble anchors to the trigger without shifting the form and uses the shared motion", async ({ page }) => {
+  await openCreation(page);
+  const trigger = page.locator(".space-icon-trigger");
+  const theme = page.locator(".space-theme-button");
+  const layer = page.locator(".space-icon-layer");
+  const search = page.getByRole("textbox", { name: "搜索图标或输入表情" });
+  await expect(trigger).toBeVisible();
+  const motion = await trigger.evaluate(async button => {
+    const theme = document.querySelector(".space-theme-button")!;
+    const before = theme.getBoundingClientRect().y;
+    (button as HTMLElement).click();
+    await Promise.resolve();
+    const style = getComputedStyle(document.querySelector(".space-icon-layer .bubble-surface")!);
+    return [style.transitionDuration, style.transitionTimingFunction, theme.getBoundingClientRect().y - before];
+  });
+  expect(motion).toEqual(["0.26s", "cubic-bezier(0.16, 1.6, 0.3, 1)", 0]);
+  await expect(search).toBeFocused();
+  await expect(theme).toBeVisible();
+  await search.fill("工作");
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(layer).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await trigger.click();
+  await expect(layer.locator(".bubble-surface")).toHaveCSS("transform", "none");
+  await page.setViewportSize({ width: 480, height: 400 });
+  await expect.poll(() => layer.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const anchor = document.querySelector(".space-icon-trigger")!.getBoundingClientRect();
+    const tip = parseFloat(getComputedStyle(el).getPropertyValue("--bubble-tip"));
+    return rect.bottom <= innerHeight && rect.right <= innerWidth &&
+      Math.abs(rect.left + tip - anchor.left - anchor.width / 2) < 1;
+  })).toBe(true);
+  await page.locator(".space-name-input input").click();
+  await expect(layer).toHaveCount(0);
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
 test("creates and activates one Space with its name, icon and draft theme", async ({ page }) => {
   await openCreation(page);
   await page.getByRole("textbox", { name: "工作区名称", exact: true }).fill("  研究空间  ");
   await page.getByRole("button", { name: "选择图标", exact: true }).click();
-  const grid = page.locator(".space-form .icon-grid");
+  const grid = page.getByRole("dialog", { name: "选择图标" }).locator(".icon-grid");
   await expect(grid.locator("svg.kubai-icon")).toHaveCount(47);
   await expect(grid.locator(".space-emoji")).toHaveCount(0);
   const book = grid.getByRole("button", { name: "书", exact: true });

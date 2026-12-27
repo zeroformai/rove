@@ -3721,12 +3721,13 @@ impl App {
         let mut visibility = Vec::new();
         let mut focus_peek = false;
         let second = self.state.active().and_then(|t| t.split_with.as_ref());
-        // The sidebar theme picker and tab drag UI both sit below native page windows.
+        // The sidebar pickers and tab drag UI both sit below native page windows.
         let cutouts = if self.popup_state.get("spaceEditor").is_some_and(|v| !v.is_null()) {
-            let theme = self.popup_state.get("spaceThemeRect")
-                .and_then(|value| serde_json::from_value::<Rect>(value.clone()).ok())
-                .filter(Rect::valid);
-            [theme, None]
+            ["spaceThemeRect", "spaceIconRect"].map(|key| {
+                self.popup_state.get(key)
+                    .and_then(|value| serde_json::from_value::<Rect>(value.clone()).ok())
+                    .filter(Rect::valid)
+            })
         } else {
             self.tab_drag_cutouts
         };
@@ -5888,7 +5889,7 @@ impl App {
                         if form_open {
                             if let Some(ui) = &self.ui { let _ = ui.focus(); }
                         }
-                    } else if patch.contains_key("spaceThemeRect") {
+                    } else if patch.contains_key("spaceThemeRect") || patch.contains_key("spaceIconRect") {
                         if let Err(e) = self.sync_page_bounds() { self.error(e); }
                     }
                 }

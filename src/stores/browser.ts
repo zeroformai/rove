@@ -227,6 +227,7 @@ export const useBrowser = defineStore("browser", () => {
     spaceCreation = ref<LookFields & { name: string; icon?: string }>(),
     spaceEditor = ref<string>(),
     spaceThemeRect = ref<Rect>(),
+    spaceIconRect = ref<Rect>(),
     spacePreview = ref<{ id: string; look: LookFields }>(),
     dragging = ref(false),
     tabSplitGuide = ref<"left" | "right">(),
@@ -602,7 +603,7 @@ export const useBrowser = defineStore("browser", () => {
   const shellOverlay = computed(() => quitOpen.value || commandOpen.value || deskOpen.value ||
     settingsOpen.value || browserMenuOpen.value || Boolean(spaceCreation.value) || dragging.value);
   const overlay = computed(() => shellOverlay.value || Boolean(contextMenu.value) ||
-    Boolean(spaceEditor.value && (!linux || spaceThemeRect.value)));
+    Boolean(spaceEditor.value && (!linux || spaceThemeRect.value || spaceIconRect.value)));
   // The Linux shell normally sits below its native page widgets. A menu
   // contained entirely in the sidebar doesn't need to hide those widgets.
   const sidebarContextMenu = computed(() => linux && Boolean(contextMenu.value) &&
@@ -1299,7 +1300,7 @@ export const useBrowser = defineStore("browser", () => {
       if (sidebarMenu || pageMenu) send({ type: "captureContextMenuBackdrop", ticket });
     });
   }
-  const popupFields = { commandOpen, commandMode, commandTabId, deskOpen, settingsOpen, browserMenuOpen, browserMenuAnchor, spaceCreation, spaceEditor, spaceThemeRect, contextMenu, popupArea, splitControls, hoverPreview, previewTarget, previewAnimationDone, error, downloadsOpen, extensionMenuAnchor };
+  const popupFields = { commandOpen, commandMode, commandTabId, deskOpen, settingsOpen, browserMenuOpen, browserMenuAnchor, spaceCreation, spaceEditor, spaceThemeRect, spaceIconRect, contextMenu, popupArea, splitControls, hoverPreview, previewTarget, previewAnimationDone, error, downloadsOpen, extensionMenuAnchor };
   function receivePopup(patch: Record<string, unknown>) {
     receivingPopup = true;
     for (const [key, value] of Object.entries(patch)) {
@@ -1504,6 +1505,7 @@ export const useBrowser = defineStore("browser", () => {
     closeSpaceCreation,
     spaceEditor,
     spaceThemeRect,
+    spaceIconRect,
     spacePreview,
     closeSpaceEditor,
     toggleSpaceEditor,

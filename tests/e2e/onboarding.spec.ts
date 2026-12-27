@@ -91,7 +91,7 @@ test("space editor and search choices persist through reload and completion", as
   const editor = page.getByRole("region", { name: "编辑空间" });
   await editor.getByRole("textbox", { name: "工作区名称" }).fill("我的空间");
   await editor.getByRole("button", { name: "选择图标", exact: true }).click();
-  await editor.getByRole("button", { name: "无图标", exact: true }).click();
+  await page.getByRole("dialog", { name: "选择图标" }).getByRole("button", { name: "无图标", exact: true }).click();
   await editor.getByRole("slider", { name: "明暗", exact: true }).evaluate((input: HTMLInputElement) => {
     input.value = "0.6";
     input.dispatchEvent(new Event("input", { bubbles: true }));

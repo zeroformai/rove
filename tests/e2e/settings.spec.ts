@@ -903,6 +903,11 @@ test("space editor creates and deletes a space in place with confirmation", asyn
   await page.getByRole("button", { name: "工作区", exact: true }).click();
   await page.getByRole("button", { name: "新建工作区", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "新建工作区", exact: true });
+  const trigger = dialog.getByRole("button", { name: "选择图标", exact: true });
+  await trigger.click();
+  await expect(dialog.locator(".color-wheel")).toBeVisible();
+  await page.getByRole("dialog", { name: "选择图标" }).getByRole("button", { name: "书", exact: true }).click();
+  await expect(trigger.locator(".kubai-icon-book")).toBeVisible();
   await dialog.getByRole("button", { name: "效果", exact: true }).click();
   await expect(dialog.getByRole("slider", { name: "清透", exact: true })).toBeVisible();
   await expect(dialog.getByText("磨砂", { exact: true })).toHaveCount(0);

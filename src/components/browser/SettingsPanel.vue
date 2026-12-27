@@ -8,7 +8,6 @@ import { commandLook, committed, lookOf, openDraft, type LookFields } from "../.
 const b = useBrowser(),
   name = ref(""),
   icon = ref<string>(),
-  pickingIcon = ref(false),
   look = ref<LookFields>({ color: "sky" });
 watch(
   () => b.settingsOpen,
@@ -16,7 +15,6 @@ watch(
     if (open) {
       name.value = b.space.name;
       icon.value = b.space.icon;
-      pickingIcon.value = false;
       look.value = committed(openDraft(b.space, b.state.theme === "dark"), lookOf(b.space));
     }
   },
@@ -59,10 +57,9 @@ function save(create = false) {
           <Icon name="close" />
         </button>
       </header>
-      <SpaceIdentityEditor v-model:name="name" v-model:icon="icon" v-model:picking="pickingIcon" />
+      <SpaceIdentityEditor v-model:name="name" v-model:icon="icon" />
       <SpaceLookEditor
         v-if="b.settingsOpen"
-        v-show="!pickingIcon"
         :space="b.space"
         :dark="b.state.theme === 'dark'"
         @preview="publish(false, $event)"
