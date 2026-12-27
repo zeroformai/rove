@@ -31,10 +31,14 @@ jobs:
         with:
           workspaces: native
 
+      # Translations, AppStream (DEP-11) and command-not-found indices are a third of
+      # what apt-get update downloads, and apt-get install reads none of them.
       - name: Resolve GTK and WebKitGTK packages
         id: apt
         run: |
-          sudo apt-get update
+          sudo apt-get update -o Acquire::Languages=none \
+            -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+            -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false
           echo "key=$(apt-get install -s $APT_PACKAGES | grep '^Inst ' | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
 
       # The .deb files only: apt's lock and partial/ are root-only and would fail the save.
