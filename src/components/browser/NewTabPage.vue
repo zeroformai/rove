@@ -6,12 +6,8 @@ import { useNewTabMotion } from "../../lib/new-tab-motion";
 import Favicon from "../common/Favicon.vue";
 import Icon from "../common/Icon.vue";
 import NewTabWidgetView from "./NewTabWidget.vue";
-import githubLogo from "../../assets/onboarding/github.png";
-import chatgptLogo from "../../assets/onboarding/chatgpt.png";
-import notionLogo from "../../assets/onboarding/notion.png";
-import youtubeLogo from "../../assets/onboarding/youtube.png";
-import claudeLogo from "../../assets/onboarding/claude.png";
-import gmailLogo from "../../assets/onboarding/gmail.png";
+import { host as hostnameFor } from "../../lib/address";
+import { siteLogos } from "../../lib/site-logos";
 
 const props = defineProps<{ tabId?: string }>();
 const b = useBrowser();
@@ -36,9 +32,7 @@ const dragged = ref<string>();
 const dropTarget = ref<string>();
 const announcement = ref("");
 const placeholders = computed(() => Math.min(2, Math.max(0, 4 - settings.value.widgets.reduce((sum, widget) => sum + (widget.size === "wide" ? 2 : 1), 0))));
-const logos: Record<string, string> = { "github.com": githubLogo, "chatgpt.com": chatgptLogo, "notion.so": notionLogo, "notion.com": notionLogo, "youtube.com": youtubeLogo, "claude.ai": claudeLogo, "mail.google.com": gmailLogo };
-const hostnameFor = (url: string) => new URL(url).hostname.replace(/^www\./, "");
-const logoFor = (url: string) => logos[hostnameFor(url)];
+const logoFor = (url: string) => siteLogos.get(hostnameFor(url));
 const widgetTitle = (kind: WidgetKind) => b.t(WIDGET_CATALOG.find((entry) => entry.kind === kind)!.title);
 let clock: ReturnType<typeof setTimeout>;
 function refreshClock() {

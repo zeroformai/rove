@@ -38,6 +38,11 @@ export function browserKey(b: ReturnType<typeof useBrowser>, e: KeyboardEvent) {
     b.send({ type: "permissionAnswer", id: b.permissionPrompt.id, allowed: null, remember: false });
     return;
   }
+  if (e.key === "Escape" && b.libraryOpen) {
+    e.preventDefault();
+    b.libraryOpen = false;
+    return;
+  }
   if (e.key === "Escape" && b.findOpen) {
     e.preventDefault();
     b.closeFind();

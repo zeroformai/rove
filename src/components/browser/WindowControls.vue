@@ -4,10 +4,11 @@ import { titlebarDragRegions } from "../../lib/window-chrome";
 import Icon from "../common/Icon.vue";
 import PinnedExtensions from "./PinnedExtensions.vue";
 import PageToolbar from "./PageToolbar.vue";
-import { nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 const props = defineProps<{ split: boolean; reduceMotion: boolean }>();
 const b = useBrowser();
 const buttons = ref<HTMLElement>();
+const librarySlide = shallowRef<Animation>();
 type CaptionFrame = { bounds: DOMRect; scale: number; opacity: number };
 let previous: CaptionFrame | undefined;
 let movement: Animation | undefined;
@@ -86,7 +87,29 @@ function dragSurfaces() {
     ? [...shell.querySelectorAll<HTMLElement>("[data-window-drag]")]
     : header.value ? [header.value] : [];
 }
+// During a Library slide, paint and hit-test the buttons in the same frame as
+// the toolbar. Sending every intermediate position to the layered HWND lags.
+watch([() => b.libraryOpen, () => b.librarySpaces], () => {
+  if (!b.native || b.linux) return;
+  const track = header.value?.closest(".browser-shell")?.querySelector(".sidebar-track");
+  const slide = track?.getAnimations().find(animation =>
+    animation instanceof CSSTransition && animation.transitionProperty === "width");
+  const wasSliding = !!librarySlide.value;
+  librarySlide.value = slide;
+  if (!slide) return report();
+  if (!wasSliding) sendChrome();
+  const finish = () => {
+    // A reversal replaces the transition before the old one is cancelled.
+    if (librarySlide.value !== slide) return;
+    librarySlide.value = undefined;
+    report();
+  };
+  void slide.finished.then(finish, finish);
+}, { flush: "post" });
 function report() {
+  if (!librarySlide.value) sendChrome();
+}
+function sendChrome() {
   if (!b.native || !maximize.value) return;
   const shell = maximize.value.closest('.browser-shell')!;
   const r = maximize.value.getBoundingClientRect(), style = getComputedStyle(shell);
@@ -120,7 +143,7 @@ function report() {
   const dragRegions = dragSurfaces().flatMap(surface => {
     const bounds = surface.getBoundingClientRect();
     if (surface.matches(".split-sidebar-top, .sidebar .titlebar-identity")) {
-      if (b.state.sidebarCollapsed) return [];
+      if (b.state.sidebarCollapsed || b.libraryOpen) return [];
       const track = surface.closest(".sidebar-track")!.getBoundingClientRect();
       const right = Math.min(bounds.right, track.right);
       bounds.x = Math.max(bounds.x, track.left);
@@ -134,6 +157,7 @@ function report() {
   });
   b.send({
     type: "windowChrome",
+    webCaption: !!librarySlide.value,
     captionPresentation: animating ? presentation(buttons.value!) : undefined,
     reduceMotion: props.reduceMotion,
     disableHoverMotion: !b.animationOn("hover"),
@@ -185,7 +209,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <header ref="header" class="window-chrome" :class="split ? 'split-window-chrome' : 'titlebar'"
+  <header ref="header" class="window-chrome" @transitionend.self="report" @transitioncancel.self="report" :class="split ? 'split-window-chrome' : 'titlebar'"
     :data-window-drag="split ? undefined : ''">
     <div v-if="b.onboardingOpen" class="titlebar-identity">
       <span class="app-logo" aria-hidden="true" />
@@ -194,7 +218,7 @@ onBeforeUnmount(() => {
     <PageToolbar v-if="!split && !b.onboardingOpen" data-chrome-motion="titlebar" />
     <div class="titlebar-actions">
       <PinnedExtensions v-if="!split || !b.state.sidebarCollapsed" />
-      <div ref="buttons" class="window-controls" :class="{ 'caption-motion': !reduceMotion }">
+      <div ref="buttons" class="window-controls" :class="{ 'caption-motion': !reduceMotion, 'web-caption': librarySlide }">
         <button :aria-label="b.t('最小化')" :title="b.t('最小化')"
           @click="b.send({ type: 'window', action: 'minimize' })">
           <Icon name="minimize" :size="20" />

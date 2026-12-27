@@ -205,7 +205,7 @@ function layout() {
   // geometry now; another rAF leaves native pages one frame behind the sidebar.
   reported = {
     sidebar: (() => {
-      const r = !sidebarMotion.value && !b.state.sidebarCollapsed && document.querySelector('.sidebar-resize-handle')?.getBoundingClientRect();
+      const r = !b.libraryOpen && !sidebarMotion.value && !b.state.sidebarCollapsed && document.querySelector('.sidebar-resize-handle')?.getBoundingClientRect();
       return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
     })(),
     primary: slotRect(primary.value),
@@ -266,6 +266,7 @@ watch(
     () => b.active?.splitWith,
     () => b.pinnedExtensions.length,
     () => b.sidebarResizing,
+    () => b.libraryOpen,
     () => b.linux && b.findOpen,
     preferredRatio,
     resizing,
@@ -276,6 +277,9 @@ watch(
 onMounted(() => {
   ro = new ResizeObserver(layout);
   if (container.value) ro.observe(container.value);
+  // Library moves the page without resizing it. Report each frame to the native host.
+  const track = container.value?.parentElement?.querySelector(".sidebar-track");
+  if (track) ro.observe(track);
   layout();
   window.addEventListener("resize", layout);
 });

@@ -270,6 +270,7 @@ enum Event {
     /// A new download joined the list and needs its initial state published.
     DownloadStarted,
     DownloadFilesChecked(Vec<(String, String, bool)>),
+    DownloadThumbnails(Vec<(String, String)>),
     /// Zigzag `TabSleep`: every tick, background pages nobody has seen for a
     /// while give their memory back.
     SleepTick,
@@ -615,6 +616,7 @@ struct App {
     download_sources: Rc<RefCell<HashMap<String, String>>>,
     next_download_poll: Option<Instant>,
     checking_files: Cell<bool>,
+    loading_download_thumbnails: bool,
     recheck_files: Cell<bool>,
     downloads_open: Rc<Cell<bool>>,
     download_popup_visible: bool,
@@ -865,6 +867,7 @@ pub fn run(update_message: Option<String>) -> Result<(), Box<dyn std::error::Err
         web_popup_inbox: Default::default(),
         next_download_poll: None,
         checking_files: Cell::new(false),
+        loading_download_thumbnails: false,
         recheck_files: Cell::new(false),
         downloads_open: Rc::new(Cell::new(false)),
         download_popup_visible: false,
@@ -2942,7 +2945,7 @@ impl App {
             crate::preview::observe_navigation(&view, move |stage| {
                 let _ = proxy.send_event(Event::PreviewNavigation(key.clone(), epoch, stage));
             })?;
-            view.set_bounds(self.bounds(self.primary))?;
+            view.set_bounds(self.page_bounds(self.primary))?;
             view.load_url(&tab.url)?;
             self.preview_renders.insert(tab.id, PreviewRender {
                 view, error_page, source: tab.url, epoch, loading: true,
@@ -3513,6 +3516,16 @@ impl App {
             let _ = p.focus();
         }
     }
+    // Clip a translated page at the parent window, without resizing its renderer.
+    fn page_bounds(&self, r: Rect) -> wry::Rect {
+        let window = self.window.as_ref().unwrap();
+        let size = window.inner_size().to_logical::<f64>(window.scale_factor());
+        let y = r.y.max(32.).min(size.height);
+        wry::Rect {
+            position: LogicalPosition::new(r.x, y).into(),
+            size: LogicalSize::new(r.width.min(size.width), r.height.min(size.height - y)).into(),
+        }
+    }
     fn bounds(&self, r: Rect) -> wry::Rect {
         let size = self
             .window
@@ -3759,7 +3772,7 @@ impl App {
                         page.resize_surface.begin_blur(bounds, r.corners, window.scale_factor())?;
                     }
                 }
-                page.set_window_bounds(self.bounds(r), window.scale_factor())?;
+                page.set_window_bounds(self.page_bounds(r), window.scale_factor())?;
                 if !page.resize_surface.dragging() {
                     page.clip.apply_with_cutouts(page.view.hwnd(), r.corners, window.scale_factor(), page_cutouts(r))?;
                 }
@@ -3806,7 +3819,7 @@ impl App {
                 // Keep the preserved page behind the transparent paper through
                 // entry/exit, with matching split bounds and popup cutouts.
                 let original = &reader.original;
-                original.set_window_bounds(self.bounds(rect), window.scale_factor())?;
+                original.set_window_bounds(self.page_bounds(rect), window.scale_factor())?;
                 original.sync_viewport()?;
                 original.clip.apply_with_cutouts(original.view.hwnd(), rect.corners, window.scale_factor(), page_cutouts(rect))?;
                 original.set_visible(reader.transitioning)?;
@@ -3941,7 +3954,7 @@ impl App {
                 }).collect();
             let clock = crate::resize_surface::SwapClock::new(panes.len());
             for (pane, bounds, from, to, edge) in panes {
-                let rect = self.bounds(to);
+                let rect = self.page_bounds(to);
                 let position = rect.position.to_physical::<i32>(scale);
                 let size = rect.size.to_physical::<i32>(scale);
                 let destination = [position.x, position.y, size.width, size.height];
@@ -3983,7 +3996,7 @@ impl App {
             let mut outgoing = None;
             if let Some(page) = self.pages.get(left).filter(|page| page.visible.get()) {
                 if let Some(from) = page.bounds.get() {
-                    let rect = self.bounds(self.primary);
+                    let rect = self.page_bounds(self.primary);
                     let position = rect.position.to_physical::<i32>(scale);
                     let size = rect.size.to_physical::<i32>(scale);
                     let to = [position.x, position.y, size.width, size.height];
@@ -4094,7 +4107,7 @@ impl App {
             let Some(page) = self.pages.get(&exit.keeper) else { return Ok(()); };
             let Some(window) = &self.window else { return Ok(()); };
             let scale = window.scale_factor();
-            let rect = self.bounds(self.primary);
+            let rect = self.page_bounds(self.primary);
             let position = rect.position.to_physical::<i32>(scale);
             let size = rect.size.to_physical::<i32>(scale);
             let to = [position.x, position.y, size.width, size.height];
@@ -5312,6 +5325,7 @@ impl App {
                     | Command::CreateSpace { .. }
                     | Command::Restore { .. }
                     | Command::Move { .. }
+                    | Command::PlaceTab { .. }
                     | Command::OpenSettings { .. } | Command::OpenHistory
                     | Command::Split { .. }
                     | Command::SwapSplit { .. }
@@ -5330,6 +5344,7 @@ impl App {
             | Command::Activate { .. } | Command::OpenBookmark { .. } | Command::Navigate { .. }
             | Command::Close { .. } | Command::CloseOthers { .. } | Command::CloseBelow { .. }
             | Command::SwitchSpace { .. } | Command::CreateSpace { .. } | Command::Restore { .. } | Command::Move { .. }
+            | Command::PlaceTab { .. }
             | Command::OpenSettings { .. } | Command::OpenHistory | Command::Split { .. } | Command::SwapSplit { .. } | Command::Unsplit { .. }
         ) {
             self.close_extension_menu();
@@ -5373,6 +5388,7 @@ impl App {
                     | Command::CreateSpace { .. }
                     | Command::Restore { .. }
                     | Command::Move { .. }
+                    | Command::PlaceTab { .. }
             );
         match c {
             Command::CodexShareTab { id, url } => {
@@ -5543,6 +5559,7 @@ impl App {
             }
             Command::WindowChrome {
                 maximize,
+                web_caption,
                 caption_presentation,
                 reduce_motion,
                 disable_hover_motion,
@@ -5554,6 +5571,12 @@ impl App {
                 foreground,
             } => {
                 if let (Some(caption), Some(window)) = (&self.caption, &self.window) {
+                    if web_caption {
+                        if let Err(e) = caption.suspend_controls(window.scale_factor()) {
+                            self.error(e);
+                        }
+                        return;
+                    }
                     caption.set_drag_regions(&drag_regions);
                     caption.set_motion_preferences(reduce_motion, disable_hover_motion);
                     caption.set_presentation(caption_presentation);
@@ -5754,7 +5777,7 @@ impl App {
                     (actual - width).abs() > 1.
                 }) { return; }
                 let finish_sidebar = self.sidebar_motion && !sidebar_motion;
-                if primary.valid() && secondary.is_none_or(|r| r.valid()) {
+                if primary.valid_page() && secondary.is_none_or(|r| r.valid_page()) {
                     self.primary = primary;
                     self.secondary = secondary;
                     self.layout_viewport = Some(current);
@@ -6221,6 +6244,20 @@ impl App {
                 self.download_action(id, &action);
                 return;
             }
+            Command::DownloadThumbnails => {
+                if self.loading_download_thumbnails { return; }
+                let files = self.downloads.borrow().file_checks();
+                if files.is_empty() { return; }
+                let proxy = self.proxy.clone();
+                self.loading_download_thumbnails = std::thread::Builder::new()
+                    .name("rove-library-images".into()).spawn(move || {
+                        let images = files.into_iter().filter_map(|(id, path)| {
+                            crate::capture::download_thumbnail(&path).map(|image| (id, image))
+                        }).collect();
+                        let _ = proxy.send_event(Event::DownloadThumbnails(images));
+                    }).is_ok();
+                return;
+            }
             Command::DownloadsPanel { open } => {
                 // The UI owns visibility; refresh files when the user looks at
                 // the list, rather than on every download's progress event.
@@ -6315,6 +6352,7 @@ impl App {
                         | Command::CreateSpace { .. }
                         | Command::Restore { .. }
                         | Command::Move { .. }
+                        | Command::PlaceTab { .. }
                 ) {
                     self.close_peek();
                 }
@@ -6468,7 +6506,7 @@ impl ApplicationHandler<Event> for App {
                     if req.uri().scheme_str()!=Some("https")||req.uri().host()!=Some("era.ui")||req.uri().path()!="/index.html"||req.body().len()>16384{return}
                     if let Ok(c)=serde_json::from_str::<Command>(req.body()){
                         if let Command::Layout { primary, secondary, sidebar, viewport, live_resize, sidebar_motion } = c {
-                            if primary.valid() && secondary.is_none_or(|r| r.valid())
+                            if primary.valid_page() && secondary.is_none_or(|r| r.valid_page())
                                 && sidebar.is_none_or(|r| r.valid())
                                 && viewport.is_none_or(|v| v.valid())
                                 && pending_layout.replace(Some(PageLayout { primary, secondary, sidebar, viewport, live_resize, sidebar_motion })).is_none() {
@@ -7156,6 +7194,13 @@ impl ApplicationHandler<Event> for App {
                     self.save_downloads();
                 }
                 self.publish_downloads(persist);
+            }
+            Event::DownloadThumbnails(images) => {
+                self.loading_download_thumbnails = false;
+                let downloads = self.downloads.borrow();
+                let images: std::collections::HashMap<_, _> = images.into_iter()
+                    .filter(|(id, _)| downloads.get(id).is_some()).collect();
+                self.emit(json!({"type":"downloadThumbnails","images":images}));
             }
             Event::DownloadFilesChecked(results) => {
                 self.checking_files.set(false);

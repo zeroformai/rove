@@ -13,11 +13,11 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
-test("the footer keeps the tab overview separate and the browser menu supports keyboard and outside dismissal", async ({ page }) => {
+test("the footer keeps the Library separate and the browser menu supports keyboard and outside dismissal", async ({ page }) => {
   const trigger = browserMenuTrigger(page);
   const footer = page.locator(".workspace-switcher");
-  await expect(footer.getByRole("button")).toHaveCount(1);
-  await expect(footer.getByRole("button", { name: "全部标签页" })).toBeVisible();
+  await expect(footer.getByRole("button")).toHaveCount(2);
+  await expect(footer.getByRole("button", { name: "资料库" })).toBeVisible();
   const name = trigger.locator(".app-name");
   await expect(name).toHaveText("Rove");
   const logo = trigger.locator(".app-logo");
@@ -47,6 +47,15 @@ test("the footer keeps the tab overview separate and the browser menu supports k
   const bounds = (await trigger.boundingBox())!;
   await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   await expect(menu).toHaveCount(0);
+});
+
+test("the footer plus opens Space creation without resetting a draft", async ({ page }) => {
+  const add = page.locator(".workspace-switcher").getByRole("button", { name: "新建 Space" });
+  await add.click();
+  await expect(page.getByRole("heading", { name: "创建 Space" })).toBeVisible();
+  await expect(add).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeEnabled();
 });
 
 test("the Rove menu opens below the title as a borderless rounded rectangle", async ({ page }) => {

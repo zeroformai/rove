@@ -78,7 +78,9 @@
 .space-theme-button[aria-expanded="true"] { background: var(--hover); }
 .space-form-actions { display: grid; gap: 8px; padding-top: 8px; }
 .space-form-actions > button { height: 38px; border: 0; border-radius: 7px; font-size: 14px; }
+.space-form-actions .primary-button:enabled:active { background: color-mix(in srgb, var(--ink) 88%, var(--surface)); }
 .space-form-actions .plain-button { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.space-form-actions .plain-button:enabled:active { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .space-form-actions > p { margin: 0 0 4px; font-size: 12px; color: var(--quiet); }
 .space-form-theme-layer {
   --space-theme-top: max(48px, calc(var(--titlebar-block) + 12px));

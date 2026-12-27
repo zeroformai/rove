@@ -20,12 +20,11 @@ const filtered = computed(() => b.downloads.filter((item) => item.filename.toLoc
 const position = computed(() => {
   const width = Math.min(380, viewport.value.width - 24);
   const anchor = b.browserMenuAnchor;
-  const left = b.settings.sidebarRight ? viewport.value.width - width - 12 : 12;
-  const top = anchor ? anchor.y + anchor.height + 10 : 42;
+  const left = b.settings.sidebarRight ? viewport.value.width - width - 8 : 8;
+  const top = anchor ? anchor.y + anchor.height + 4 : 36;
   return {
     left: `${left}px`, width: `${width}px`, top: `${top}px`,
     maxHeight: `${Math.max(100, Math.min(520, viewport.value.height - top - 40))}px`,
-    "--bubble-tip": `${Math.max(16, Math.min(width - 24, (anchor ? anchor.x + anchor.width / 2 : 28) - left))}px`,
   };
 });
 function resize() { viewport.value = { width: innerWidth, height: innerHeight }; }
@@ -74,10 +73,10 @@ watch(() => b.downloadsOpen, async (open) => {
 });
 </script>
 <template>
-  <Transition name="bubble" :css="b.animationOn('downloads')">
+  <Transition name="toolbar-menu" :css="b.animationOn('downloads')">
     <div v-if="b.downloadsOpen" class="downloads-layer" @pointerdown.self="close">
       <section
-        id="downloads-panel" ref="panel" class="downloads-panel anchored-bubble bubble-below bubble-surface" :style="position"
+        id="downloads-panel" ref="panel" class="downloads-panel toolbar-menu" :style="position"
         role="dialog" :aria-label="b.t('下载')" tabindex="-1"
         @wheel.stop @keydown.esc.stop.prevent="close"
         @pointerdown="panelPointerDown"
@@ -89,7 +88,7 @@ watch(() => b.downloadsOpen, async (open) => {
             <button class="download-action" :title="b.t('搜索下载')" :aria-label="b.t('搜索下载')" :aria-pressed="searching" @click="toggleSearch"><Icon name="search" :size="18" /></button>
             <div class="downloads-more">
               <button ref="more" class="download-action" :title="b.t('更多下载操作')" :aria-label="b.t('更多下载操作')" aria-haspopup="menu" :aria-expanded="menuOpen" @click="toggleMenu" @keydown.down.prevent="!menuOpen && toggleMenu()"><Icon name="more" :size="18" /></button>
-              <div v-if="menuOpen" class="downloads-menu" role="menu" :aria-label="b.t('下载操作')" @keydown.esc.stop.prevent="closeMenu">
+              <div v-if="menuOpen" class="downloads-menu toolbar-menu" role="menu" :aria-label="b.t('下载操作')" @keydown.esc.stop.prevent="closeMenu">
                 <button ref="clear" role="menuitem" :disabled="!clearable" @click="act('clearFinished'); more?.focus()"><Icon name="trash" :size="15" />{{ b.t('清除已结束的下载') }}</button>
               </div>
             </div>

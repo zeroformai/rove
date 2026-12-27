@@ -256,7 +256,14 @@ impl Default for CaptionPresentation {
     }
 }
 
+// The widest Spaces board is 1298 CSS px, replacing at least 192 px of sidebar.
+pub const MAX_LIBRARY_SHIFT: f64 = 1120.;
 impl Rect {
+    // A right-side Library can move the page beyond the left edge of the window.
+    pub fn valid_page(&self) -> bool {
+        self.x >= -MAX_LIBRARY_SHIFT && Self { x: self.x.abs(), ..*self }.valid()
+    }
+
     pub fn valid(&self) -> bool {
         [self.x, self.y, self.width, self.height]
             .iter()
@@ -390,7 +397,7 @@ pub enum Command {
     #[serde(rename = "spaceDelete")]
     DeleteSpace { id: String },
     #[serde(rename = "spaceReorder")]
-    ReorderSpace { id: String, before: String },
+    ReorderSpace { id: String, before: String, #[serde(default)] after: bool },
     #[serde(rename = "clearBrowsingData")]
     ClearBrowsingData {
         kind: Option<crate::settings::BrowsingDataKind>,
@@ -430,6 +437,8 @@ pub enum Command {
     #[serde(rename = "windowChrome")]
     WindowChrome {
         maximize: Rect,
+        #[serde(default, rename = "webCaption")]
+        web_caption: bool,
         #[serde(default, rename = "captionPresentation")]
         caption_presentation: CaptionPresentation,
         #[serde(default, rename = "reduceMotion")]
@@ -539,6 +548,14 @@ pub enum Command {
         id: String,
         #[serde(rename = "spaceId")]
         space_id: String,
+    },
+    #[serde(rename = "tabPlace")]
+    PlaceTab {
+        id: String,
+        partner: Option<String>,
+        #[serde(rename = "spaceId")]
+        space_id: String,
+        before: Option<String>,
     },
     #[serde(rename = "reorder")]
     Reorder {
@@ -696,6 +713,8 @@ pub enum Command {
     /// page accelerator can route Esc to it.
     #[serde(rename = "downloadsPanel")]
     DownloadsPanel { open: bool },
+    #[serde(rename = "downloadThumbnails")]
+    DownloadThumbnails,
     #[serde(rename = "findOpen")]
     FindOpen,
     #[serde(rename = "printPage")]
@@ -1537,12 +1556,12 @@ impl State {
             Command::UpdateNewTab { settings } => {
                 let mut next = settings.clone(); next.validate()?; self.new_tab = next;
             }
-            Command::ReorderSpace { id, before } => {
+            Command::ReorderSpace { id, before, after } => {
                 if id != before && self.spaces.iter().any(|s| &s.id == before) {
                     if let Some(index) = self.spaces.iter().position(|s| &s.id == id) {
                         let space = self.spaces.remove(index);
                         let target = self.spaces.iter().position(|s| &s.id == before).unwrap();
-                        self.spaces.insert(target, space);
+                        self.spaces.insert(target + usize::from(*after), space);
                     }
                 }
             }
@@ -1718,6 +1737,44 @@ impl State {
                 if let Some(f) = self.favorites.iter().find(|f| &f.url == url).cloned() {
                     self.remove_bookmark(&f.id);
                 }
+            }
+            // A Spaces drop moves one complete row, without activating it or
+            // briefly breaking a split (and losing its saved ratio).
+            Command::PlaceTab { id, partner, space_id, before } => {
+                let regular = |t: &&Tab| !t.pinned && t.bookmark_id.is_none();
+                if !self.spaces.iter().any(|space| &space.id == space_id) {
+                    return Err("工作区不存在".into());
+                }
+                if before.as_ref().is_some_and(|key| key == id || partner.as_ref() == Some(key) ||
+                    !self.tabs.iter().filter(regular).any(|t| &t.id == key && &t.space_id == space_id)) {
+                    return Err("目标位置已变化，请重试".into());
+                }
+                let ids = if self.pins.iter().any(|pin| &pin.id == id) {
+                    self.unpin_for_drop(id, space_id)?
+                } else {
+                    let source = self.tabs.iter().filter(regular).find(|t| &t.id == id).ok_or("标签页不存在")?;
+                    if partner.as_ref().is_some_and(|other| other == id || !self.tabs.iter().filter(regular).any(|t|
+                        &t.id == other && t.space_id == source.space_id &&
+                        (source.split_with.as_ref() == Some(other) || t.split_with.as_ref() == Some(id)))) {
+                        return Err("目标位置已变化，请重试".into());
+                    }
+                    std::iter::once(id.clone()).chain(partner.clone()).collect()
+                };
+                let moving = |key: &String| ids.contains(key);
+                if self.tabs.iter().any(|t| moving(&t.id) && &t.space_id != space_id) {
+                    for tab in &mut self.tabs {
+                        if tab.split_with.as_ref().is_some_and(|other| moving(&tab.id) != moving(other)) {
+                            tab.split_with = None;
+                        }
+                        if moving(&tab.id) { tab.space_id = space_id.clone(); }
+                    }
+                    if moving(&self.active_tab) { self.active_space = space_id.clone(); }
+                }
+                let (row, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.tabs)
+                    .into_iter().partition(|tab| moving(&tab.id));
+                let index = rest.iter().position(|tab| before.as_ref() == Some(&tab.id)).unwrap_or(rest.len());
+                rest.splice(index..index, row);
+                self.tabs = rest;
             }
             Command::Move { id, space_id } => {
                 if self.spaces.iter().any(|s| &s.id == space_id) {
@@ -1992,6 +2049,47 @@ mod tests {
             .is_none());
         s.apply(&Command::Restore { id: None }).unwrap();
         assert_eq!(s.active_tab, b);
+    }
+    #[test]
+    fn spaces_drop_preserves_the_split_and_validates_the_target_before_moving() {
+        let mut s = State::default();
+        let a = s.active_tab.clone();
+        s.new_tab("").unwrap();
+        let b = s.active_tab.clone();
+        s.apply(&Command::Split { id: a.clone(), other: b.clone() }).unwrap();
+        assert!(s.set_split_ratio(&a, &b, 0.4));
+        let drop = |before| Command::PlaceTab {
+            id: a.clone(), partner: Some(b.clone()), space_id: "work".into(), before,
+        };
+        assert!(s.apply(&drop(Some("missing".into()))).is_err());
+        assert_eq!(s.active_space, "personal");
+        s.apply(&drop(None)).unwrap();
+        assert_eq!(s.active_space, "work");
+        assert_eq!(s.active_tab, a);
+        assert_eq!(s.active_split_ratio(), 0.4);
+        assert_eq!(s.tabs.iter().filter(|tab| tab.space_id == "work").count(), 2);
+    }
+    #[test]
+    fn spaces_drop_unpins_an_unloaded_split_at_the_requested_slot_without_activating_it() {
+        let mut s = State::default();
+        let active = s.active_tab.clone();
+        let a = s.pins[0].id.clone();
+        let b = s.pins[1].id.clone();
+        s.pins[0].split_with = Some(b.clone());
+        s.pins[1].split_with = Some(a.clone());
+        s.tabs.retain(|t| !t.pinned);
+        let drop = |space: &str| Command::PlaceTab {
+            id: a.clone(), partner: None, space_id: space.into(), before: Some(active.clone()),
+        };
+        assert!(s.apply(&drop("work")).is_err());
+        assert_eq!(s.pins.len(), 2);
+        assert_eq!(s.tabs.len(), 1);
+        s.apply(&drop("personal")).unwrap();
+        assert!(s.pins.is_empty());
+        assert_eq!(s.active_tab, active);
+        assert_eq!(s.tabs[2].id, active);
+        assert_eq!(s.tabs[0].split_with.as_ref(), Some(&s.tabs[1].id));
+        assert!(s.tabs.iter().all(|t| !t.pinned && t.bookmark_id.is_none()));
     }
     #[test]
     fn moving_breaks_split() {

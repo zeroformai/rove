@@ -73,6 +73,8 @@ try{
   for(const page of [first,second])assert.equal(await page.evaluate(()=>document.visibilityState),'visible');
   await popup.keyboard.press('Escape');
   await popup.getByRole('menu', { name: '浏览器菜单', exact: true }).waitFor({state:'detached'});
+  await ui.getByRole('button',{name:'资料库',exact:true}).click();
+  await ui.getByRole('button',{name:'标签页',exact:true}).click();
   await ui.getByRole('button',{name:'全部标签页',exact:true}).click();
   await popup.getByRole('dialog',{name:'全部标签页'}).waitFor();
   await popup.keyboard.press('Escape');

@@ -86,7 +86,7 @@ export function activateTab(s: BrowserState, t?: Tab) {
   s.activeTab = t.id; s.activeSpace = t.spaceId;
   t.lastActivated = nowSeconds();
 }
-export function openBookmark(s: BrowserState, id: string) {
+function ensureBookmarkTabs(s: BrowserState, id: string) {
   const marks = group(s, id);
   if (!marks.length) throw Error("固定项不存在");
   const missing = marks.filter((f) => !liveTab(s, f.id)).length;
@@ -100,7 +100,16 @@ export function openBookmark(s: BrowserState, id: string) {
     return t;
   });
   if (tabs.length === 2) { tabs[0].splitWith = tabs[1].id; tabs[1].splitWith = tabs[0].id; }
+  return tabs;
+}
+export function openBookmark(s: BrowserState, id: string) {
+  ensureBookmarkTabs(s, id);
   activateTab(s, liveTab(s, id));
+}
+export function unpinForDrop(s: BrowserState, id: string, space: string) {
+  const tabs = ensureBookmarkTabs(s, id);
+  unpin(s, id, space);
+  return tabs;
 }
 export function removeBookmark(s: BrowserState, id: string) {
   const ids = group(s, id).map((f) => f.id);

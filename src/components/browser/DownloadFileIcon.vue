@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { downloadType } from "../../lib/downloads";
 const props = defineProps<{ filename: string }>();
 const type = computed(() => {
   const ext = props.filename.split(".").pop()?.toLowerCase() ?? "";
-  if (["zip", "rar", "7z", "gz", "tar"].includes(ext)) return { kind: "archive", label: "ZIP" };
-  if (["mp4", "mkv", "mov", "mp3", "wav", "webm"].includes(ext)) return { kind: "media", label: ext.toUpperCase() };
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return { kind: "image", label: "IMG" };
-  if (["exe", "msi", "msix"].includes(ext)) return { kind: "app", label: "APP" };
+  const kind = downloadType(props.filename);
+  if (kind === "archive") return { kind, label: "ZIP" };
+  if (kind === "video" || kind === "audio") return { kind: "media", label: ext.toUpperCase() };
+  if (kind === "image") return { kind, label: "IMG" };
+  if (kind === "app") return { kind, label: "APP" };
   return { kind: "document", label: ext.length <= 4 && props.filename.includes(".") ? ext.toUpperCase() : "FILE" };
 });
 </script>

@@ -220,8 +220,7 @@ impl State {
             }
         }
     }
-    pub fn open_bookmark(&mut self, id: &str) -> Result<(), String> {
-        let mark = self.bookmark(id).cloned().ok_or("固定项不存在")?;
+    fn ensure_bookmark_tabs(&mut self, id: &str) -> Result<Vec<String>, String> {
         let group = self.group(id);
         let missing = group
             .iter()
@@ -267,6 +266,11 @@ impl State {
                 }
             }
         }
+        Ok(live)
+    }
+    pub fn open_bookmark(&mut self, id: &str) -> Result<(), String> {
+        let mark = self.bookmark(id).cloned().ok_or("固定项不存在")?;
+        let live = self.ensure_bookmark_tabs(id)?;
         let selected = self
             .tabs
             .iter()
@@ -409,6 +413,13 @@ impl State {
             }
         }
         Ok(ids[0].clone())
+    }
+    // Materialize unloaded panes without activating the dragged row.
+    pub(crate) fn unpin_for_drop(&mut self, id: &str, space: &str) -> Result<Vec<String>, String> {
+        let live = self.ensure_bookmark_tabs(id)?;
+        self.unpin(id, Some(space))?;
+        self.sync_pin_layouts();
+        Ok(live)
     }
     fn unpin(&mut self, id: &str, space: Option<&str>) -> Result<(), String> {
         let Some(mark) = self.bookmark_id(id) else {

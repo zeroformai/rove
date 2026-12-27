@@ -730,6 +730,52 @@ test("same-color native state broadcasts leave the background animation alone", 
   expect(await page.locator(".browser-shell").evaluate((e) => e.getAnimations()[0] === (window as any).__spaceColorAnimation)).toBe(true);
 });
 
+test("footer dots follow Space clicks, keyboard shortcuts and swipes", async ({ page }) => {
+  const dots = page.locator(".space-indicators").getByRole("radio");
+  await expect(dots).toHaveCount(3);
+  const first = (await dots.first().boundingBox())!;
+  const second = (await dots.nth(1).boundingBox())!;
+  expect(second.x - first.x).toBe(33);
+  for (const dot of [dots.first(), dots.nth(1)]) {
+    expect(await dot.evaluate(el => getComputedStyle(el, "::before").width)).toBe("8px");
+  }
+  await expect(dots.first()).toBeChecked();
+  await dots.nth(1).click();
+  await expect(currentName(page)).toHaveText("Work");
+  await page.keyboard.press("Control+1");
+  await expect(dots.first()).toBeChecked();
+  await settled(page);
+  await wheel(page, 300);
+  await expect(dots.nth(1)).toBeChecked();
+  await currentName(page).click();
+  await expect(dots.last()).toBeDisabled();
+});
+
+test("Space dots stay centered clear of the Library button at minimum width and hide for one Space", async ({ page }) => {
+  const state = initialState();
+  state.sidebarWidth = 192;
+  state.spaces = Array.from({ length: 16 }, (_, i) => ({ id: `space-${i}`, name: `Space ${i}`, color: "sky" }));
+  state.activeSpace = state.spaces[0]!.id;
+  await page.evaluate(state => window.__ERA_RECEIVE__!({ type: "state", state }), state);
+  const dots = page.locator(".space-dot");
+  await expect(dots).toHaveCount(16);
+  await expect(page.locator(".sidebar")).toHaveCSS("width", "192px");
+  const first = (await dots.first().boundingBox())!;
+  const last = (await dots.last().boundingBox())!;
+  const footer = page.locator(".workspace-switcher");
+  const library = (await footer.getByRole("button", { name: "资料库" }).boundingBox())!;
+  const add = footer.getByRole("button", { name: "新建 Space" });
+  await expect(add).toBeDisabled();
+  expect(last.x + last.width).toBeLessThanOrEqual((await add.boundingBox())!.x);
+  expect(first.x).toBeGreaterThanOrEqual(library.x + library.width);
+  expect(Math.abs((first.x + last.x + last.width) / 2 - 96)).toBeLessThanOrEqual(1);
+  await dots.last().click();
+  await expect(currentName(page)).toHaveText("Space 15");
+  state.spaces = state.spaces.slice(0, 1);
+  await page.evaluate(state => window.__ERA_RECEIVE__!({ type: "state", state }), state);
+  await expect(dots).toHaveCount(0);
+});
+
 test("workspace number hints are off by default without disabling Ctrl shortcuts", async ({ page }) => {
   const hints = page.locator(".workspace-hint");
   await page.keyboard.down("Control");

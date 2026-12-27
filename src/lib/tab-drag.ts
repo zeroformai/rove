@@ -1,6 +1,7 @@
 import { inject, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type InjectionKey, type Ref } from "vue";
 import { useBrowser } from "../stores/browser";
 import { savedPage } from "./bookmarks";
+import { createDragTilt, dragThreshold, dropMotion } from "./drag-motion";
 import type { Rect } from "./types";
 
 interface TabDrag {
@@ -32,40 +33,10 @@ interface Press {
 const tabDragKey: InjectionKey<TabDragContext> = Symbol("sidebar-tab-drag");
 export const useTabDrag = () => inject(tabDragKey);
 
-const dragThreshold = 5;
 const splitInset = 24;
 const splitTravel = 48;
 const scrollEdge = 36;
 const maxScrollSpeed = 480;
-
-// Sample once per paint so high-frequency pointer events don't amplify the tilt.
-function createDragTilt(press: Press) {
-  let previousX = press.x, previousY = press.y, previousTime = 0;
-  let speed = 0, angle = 0, angularSpeed = 0;
-  return (x: number, y: number, now: number) => {
-    const dt = previousTime ? Math.max(1, Math.min(48, now - previousTime)) : 16;
-    // Horizontal travel leads the rotation. Vertical reordering gives a softer swing.
-    const travel = x - previousX - (y - previousY) * 0.55;
-    previousX = x;
-    previousY = y;
-    previousTime = now;
-    const change = (travel / dt - speed) * (1 - Math.exp(-dt / 42));
-    speed += change;
-    const acceleration = change / dt;
-    const target = 6 * Math.tanh(speed * 0.62 + acceleration * 35);
-    // Integrate the damped spring in small steps even when a frame is late.
-    const steps = Math.ceil(dt / 8);
-    const seconds = dt / steps / 1000;
-    for (let i = 0; i < steps; i++) {
-      angularSpeed += ((target - angle) * 1100 - angularSpeed * 49) * seconds;
-      angle += angularSpeed * seconds;
-    }
-    if (Math.abs(speed) < 0.002 && Math.abs(angle) < 0.015 && Math.abs(angularSpeed) < 0.3) {
-      speed = angle = angularSpeed = previousTime = 0;
-    }
-    return { angle, moving: previousTime !== 0 };
-  };
-}
 
 function previewRect(rect: DOMRect, radius: number): Rect {
   return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, corners: [radius, radius, radius, radius] };
@@ -407,24 +378,18 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
       const bounds = target.getBoundingClientRect();
       const dx = bounds.left + target.clientLeft + slot.offsetLeft - parseFloat(preview.style.left);
       const dy = bounds.top + target.clientTop + slot.offsetTop - (drag.source ? origin.top : grip.y - slot.offsetHeight / 2);
-      const angle = Math.asin(new DOMMatrix(preview.style.transform || undefined).b);
       const offsetX = x - grip.x - dx;
       const offsetY = y - grip.y - dy;
-      if (Math.hypot(offsetX, offsetY) < 0.5 && !angle && drag.source === target) { finish(); return; }
+      if (Math.hypot(offsetX, offsetY) < 0.5 && !preview.style.transform.includes("rotate") && drag.source === target) { finish(); return; }
       preview.style.width = `${slot.offsetWidth}px`;
-      const start = performance.now();
+      const step = dropMotion(preview, x - grip.x, y - grip.y, dx, dy);
       function settle(now: number) {
-        const t = Math.max(0, (now - start) / 180);
-        if (t >= 1) { finish(); return; }
-        const remaining = (1 - t) ** 3;
-        const tx = dx + offsetX * remaining;
-        const ty = dy + offsetY * remaining;
-        preview.style.transform = `translate3d(${tx}px, ${ty}px, 0) rotate(${angle * remaining}rad)`;
+        if (!step(now)) { finish(); return; }
         publishPreview(preview);
         if (preview.isConnected) syncNativeRegions();
         frame = requestAnimationFrame(settle);
       }
-      settle(start);
+      settle(performance.now());
     });
   }
 

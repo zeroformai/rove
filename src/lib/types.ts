@@ -129,6 +129,7 @@ export interface Rect {
 }
 export interface Layout {
   primary: Rect;
+  sidebar?: Rect | null;
   secondary?: Rect;
   viewport?: { width: number; height: number };
 }

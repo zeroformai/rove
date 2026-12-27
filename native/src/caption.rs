@@ -395,6 +395,18 @@ impl Caption {
             self.state.cut.set(None);
         }
     }
+    /// Let the WebView own the moving titlebar until the next update. An empty
+    /// anchor clears both the old ink and hit targets, keeping the resize rim.
+    pub fn suspend_controls(&self, scale: f64) -> Result<()> {
+        self.state.anchor.set(None);
+        self.state.hot.set(None);
+        if self.state.pressed.take().is_some() {
+            unsafe { let _ = ReleaseCapture(); }
+        }
+        self.state.motion.set(None);
+        self.set_drag_regions(&[]);
+        self.refresh(scale)
+    }
     pub fn update(
         &self,
         rect: Rect,
@@ -412,7 +424,8 @@ impl Caption {
             || rect.height < 16.
             || rect.height > 64.
             || rect.y > 16.
-            || rect.x + rect.width > viewport_width + 1.
+            // The Library slides the entire titlebar past the client edge.
+            || rect.x + rect.width > viewport_width + crate::model::MAX_LIBRARY_SHIFT
         {
             return Ok(());
         }
@@ -421,7 +434,7 @@ impl Caption {
             self.state.pressed.set(None);
         }
         self.state.anchor.set(Some(Anchor {
-            inset: if anchor_left { rect.x } else { (viewport_width - rect.x - rect.width).max(0.) },
+            inset: if anchor_left { rect.x } else { viewport_width - rect.x - rect.width },
             left_aligned: anchor_left,
             top: rect.y,
             width: rect.width,
@@ -1928,6 +1941,20 @@ mod tests {
         caption.set_presentation(CaptionPresentation::default());
         caption.refresh(2.).unwrap();
         assert_eq!(visible_ink(), full);
+        // A sliding Library hands the buttons to the WebView. Even a native
+        // resize during the slide must not bring the old hit targets back.
+        let anchor = s.anchor.get();
+        let center = POINT { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 };
+        assert_eq!(surface_button(s, center), Some(Button::Maximize));
+        caption.suspend_controls(2.).unwrap();
+        caption.refresh(2.).unwrap();
+        assert_eq!(visible_ink(), 0);
+        assert_eq!(surface_button(s, center), None);
+        assert!(s.drag_regions.borrow().is_empty());
+        s.anchor.set(anchor);
+        caption.refresh(2.).unwrap();
+        assert_eq!(visible_ink(), full);
+        assert_eq!(surface_button(s, center), Some(Button::Maximize));
         // The owned surface follows moves without relying on a DOM resize.
         SetWindowPos(
             caption.root,

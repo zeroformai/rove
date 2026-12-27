@@ -196,8 +196,8 @@ kbd {
 }
 /* Native caption ink shares the shell's live background. Keep only one set of
    glyphs while retaining the DOM buttons for layout and accessibility. */
-:root[data-native]:not([data-platform="linux"]) .window-controls svg,
-:root[data-native]:not([data-platform="linux"]) .window-controls button::before {
+:root[data-native]:not([data-platform="linux"]) .window-controls:not(.web-caption) svg,
+:root[data-native]:not([data-platform="linux"]) .window-controls:not(.web-caption) button::before {
   visibility: hidden;
 }
 .browser-shell.glass {
@@ -446,6 +446,54 @@ kbd {
   flex-shrink: 0;
   overflow: hidden;
   transition: width var(--sidebar-slide) var(--ease-out);
+}
+/* Keep the regular sidebar width as the page's layout constraint while
+   the Library enters and leaves. The excess is clipped by the window. */
+.browser-shell {
+  --library-width: min(calc(100vw - 48px), max(418px, var(--sidebar-width) + 64px));
+  --library-shift: calc(var(--library-width) - min(var(--sidebar-width), 100vw - 248px));
+}
+.browser-shell:has(.library-panel) {
+  --sidebar-slide: 300ms;
+}
+.browser-shell:has(.library-panel.spaces) {
+  /* One 248px card plus its gutter per Space. Keep the page edge visible. */
+  --library-width: min(100vw - 48px, max(var(--sidebar-width) + 64px, 418px, min(84vw, 210px + 272px * var(--space-columns))));
+}
+:root[data-animations-off~="sidebarSlide"] .browser-shell { --sidebar-slide: 0ms; }
+.browser-body:has(.library-panel) {
+  overflow: clip;
+}
+.sidebar-track:has(.library-panel) {
+  margin-top: calc(-1 * var(--card-inset));
+  padding-top: var(--card-inset);
+  max-width: none;
+  justify-content: flex-start;
+}
+.sidebar-right .sidebar-track:has(.library-panel) {
+  justify-content: flex-end;
+}
+.library-open .sidebar-track {
+  width: var(--library-width);
+}
+.library-open .sidebar {
+  transform: scale(.87);
+  opacity: 0;
+}
+.sidebar-track:has(.library-panel) .sidebar-resize-handle {
+  visibility: hidden;
+}
+.sidebar-track:has(.library-panel) ~ .page-area {
+  min-width: calc(100% - min(var(--sidebar-width), 100% - 248px) - var(--card-inset));
+}
+.browser-shell:has(.library-panel) .split-window-chrome {
+  transition: translate var(--sidebar-slide) var(--ease-out);
+}
+.library-open .split-window-chrome {
+  translate: var(--library-shift) 0;
+}
+.sidebar-right.library-open .split-window-chrome {
+  translate: calc(-1 * var(--library-shift)) 0;
 }
 .sidebar-right .browser-body {
   flex-direction: row-reverse;
@@ -1104,12 +1152,16 @@ kbd {
   visibility: visible;
 }
 .workspace-switcher {
-  height: 34px;
+  height: var(--bottom-height);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 4px;
   flex-shrink: 0;
-  padding: 4px 0 4px 10px;
+  padding: 0 0 6px calc(var(--sidebar-edge) - var(--card-inset));
+}
+.sidebar-right .workspace-switcher {
+  padding-inline: 0 calc(var(--sidebar-edge) - var(--card-inset));
 }
 .page-area {
   flex: 1;

@@ -6,7 +6,7 @@ declare global {
   interface Window {
     __windowTest: {
       layout?: Layout;
-      chrome?: { maximize: Rect; viewportWidth: number; anchorLeft: boolean; background: number[]; hover: number[]; foreground: number[]; dragRegions: Rect[]; captionPresentation?: { scale: number; opacity: number } };
+      chrome?: { maximize: Rect; webCaption?: boolean; viewportWidth: number; anchorLeft: boolean; background: number[]; hover: number[]; foreground: number[]; dragRegions: Rect[]; captionPresentation?: { scale: number; opacity: number } };
       glass: boolean[];
       presented?: { theme?: string; width: number; fonts: string };
       samples: { expected: number; reported: number }[];
@@ -1150,3 +1150,71 @@ test("split preferences follow each pair through narrow windows, keyboard change
   await page.evaluate(state => window.__ERA_RECEIVE__!({ type: "state", state }), state);
   await expect(divider).toHaveAttribute("aria-valuenow", "60");
 });
+
+for (const mode of ["normal", "split", "right"]) {
+  test(`Library translates the page and captions without changing their widths (${mode})`, async ({ page }) => {
+    const state = initialState();
+    state.sidebarWidth = 260;
+    if (mode === "split") {
+      state.activeTab = "github";
+      state.tabs.find(t => t.id === "github")!.splitWith = "wiki";
+    }
+    if (mode === "right") state.settings!.sidebarRight = true;
+    await nativeShell(page, state);
+    const measure = () => page.evaluate(() => {
+      const rects = [...document.querySelectorAll(".page-area, .page-pane > .webview-slot, .window-controls button")];
+      const { layout, chrome } = window.__windowTest;
+      return [...rects.map(el => el.getBoundingClientRect()), layout!.primary, chrome!.maximize]
+        .map(({ x, width }) => ({ x, width }));
+    });
+    const start = await measure();
+    const caption = page.locator(".window-controls svg").first();
+    await expect(caption).toHaveCSS("visibility", "hidden");
+    // Freeze each transition on its first frame so even slow test machines
+    // exercise the ownership handoff and the actual moving glyphs.
+    await page.evaluate(() => {
+      document.querySelector(".sidebar-track")!.addEventListener("transitionrun", event => {
+        if (event.target !== event.currentTarget || (event as TransitionEvent).propertyName !== "width") return;
+        for (const el of document.querySelectorAll(".sidebar-track, .split-window-chrome")) {
+          for (const animation of el.getAnimations()) {
+            animation.pause();
+            animation.currentTime = 55;
+          }
+        }
+      });
+    });
+    const checkSlide = async () => {
+      await expect(caption).toHaveCSS("visibility", "visible");
+      await expect.poll(() => page.evaluate(() => document.querySelector(".sidebar-track")!
+        .getAnimations().some(animation => animation.playState === "paused"))).toBe(true);
+      expect(await page.evaluate(() => window.__windowTest.chrome!.webCaption)).toBe(true);
+      const mid = await measure();
+      const dx = mid[0].x - start[0].x;
+      expect(Math.abs(dx)).toBeGreaterThan(1);
+      expect(Math.abs(dx)).toBeLessThan(158);
+      for (const [i, rect] of mid.slice(0, -2).entries()) {
+        expect(rect.x - start[i].x).toBeCloseTo(dx, 1);
+        expect(rect.width).toEqual(start[i].width);
+      }
+      await page.evaluate(() => {
+        for (const el of document.querySelectorAll(".sidebar-track, .split-window-chrome")) {
+          for (const animation of el.getAnimations()) animation.play();
+        }
+      });
+      await expect(caption).toHaveCSS("visibility", "hidden");
+      expect(await page.evaluate(() => window.__windowTest.chrome!.webCaption)).toBe(false);
+    };
+    await page.getByRole("button", { name: "资料库" }).click();
+    await checkSlide();
+    await expect(page.locator(".sidebar-track")).toHaveCSS("width", "418px");
+    await expect(page.locator(".sidebar")).toHaveCSS("opacity", "0");
+    await expect(page.getByRole("searchbox", { name: "搜索历史记录" })).toBeFocused();
+    const delta = (mode === "right" ? -1 : 1) * (418 - 260);
+    await expect.poll(measure).toEqual(start.map(({ x, width }) => ({ x: x + delta, width })));
+    expect(await page.evaluate(() => window.__windowTest.layout!.sidebar)).toBeNull();
+    await page.keyboard.press("Escape");
+    await checkSlide();
+    await expect(page.locator(".library-panel")).toHaveCount(0);
+    await expect.poll(measure).toEqual(start);
+  });
+}

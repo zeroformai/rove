@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { useBrowser } from "./stores/browser";
+import LibraryPanel from "./components/browser/LibraryPanel.vue";
 import Sidebar from "./components/browser/Sidebar.vue";
 import SidebarResize from "./components/browser/SidebarResize.vue";
 import WindowControls from "./components/browser/WindowControls.vue";
@@ -82,6 +83,7 @@ const shellStyle = computed<Record<string, string>>((previous) => shareSnapshot(
       }
     : {}),
   "--grain-opacity": String(painted.value.grain * 0.18),
+  "--space-columns": String(Math.min(4, b.state.spaces.length)),
   "--grain-image": `url("${grainTexture.value}")`,
 }));
 function frameColor(color: string) {
@@ -195,6 +197,8 @@ watch(
   ([visible, command, sidebarMenu]) => b.send({ type: "overlay", visible, command, ...(sidebarMenu ? { sidebarMenu } : {}) }),
 );
 function syncTransparency() { transparencyReduced.value = reducedTransparency.matches; }
+watch([() => b.state.sidebarCollapsed, switchingSide, () => b.overlay, () => b.downloadsOpen, () => b.spaceFormOpen],
+  flags => { if (flags.some(Boolean)) b.libraryOpen = false; });
 const key = (event: KeyboardEvent) => browserKey(b, event);
 const keyUp = (event: KeyboardEvent) => browserKeyUp(b, event);
 function previewModifiers(event: KeyboardEvent) {
@@ -206,7 +210,7 @@ function previewBlur() {
   refreshGrainTexture();
   if (b.tabSwitcher) b.switchTab({ action: "cancel" });
 }
-function leavePermission(layer: Element) {
+function disableLeavingLayer(layer: Element) {
   (layer as HTMLElement).inert = true;
   if (document.activeElement instanceof HTMLElement && layer.contains(document.activeElement)) {
     document.activeElement.blur();
@@ -260,6 +264,7 @@ onBeforeUnmount(() => {
     class="browser-shell"
     :class="{
       collapsed: b.state.sidebarCollapsed,
+      'library-open': b.libraryOpen,
       'sidebar-right': sidebarRight,
       'sidebar-switching': switchingSide,
       'sidebar-hidden': b.state.sidebarCollapsed && b.state.sidebarHidden,
@@ -284,7 +289,10 @@ onBeforeUnmount(() => {
         :inert="b.state.sidebarCollapsed || switchingSide"
         :aria-hidden="b.state.sidebarCollapsed"
       >
-        <Sidebar />
+        <Sidebar :inert="b.libraryOpen" />
+        <Transition name="library" @before-leave="disableLeavingLayer">
+          <LibraryPanel v-if="b.libraryOpen" />
+        </Transition>
         <SidebarResize @resize="pageArea?.resizeSidebar($event)" />
       </div>
       <button
@@ -313,7 +321,7 @@ onBeforeUnmount(() => {
     <TabSwitcher v-if="!b.nativePopup" />
     <ErrorToast v-if="!b.nativePopup" /><DownloadsPanel v-if="!b.nativePopup" />
     </template>
-    <Transition name="bubble" :css="b.animationOn('permission')" @before-leave="leavePermission" appear>
+    <Transition name="bubble" :css="b.animationOn('permission')" @before-leave="disableLeavingLayer" appear>
       <PermissionPrompt v-if="!b.nativePopup && b.permissionPrompt && !b.quitOpen"
         :key="b.permissionPrompt.id" :prompt="b.permissionPrompt" auto-focus />
     </Transition>

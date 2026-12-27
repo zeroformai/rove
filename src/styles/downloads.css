@@ -1,4 +1,4 @@
-/* Rounded, anchored downloads surface, shared with the native popup layer. */
+/* Downloads controls shared with the native popup layer. */
 .downloads-badge {
   position: absolute;
   top: -1px;
@@ -19,6 +19,9 @@
   inset: 0;
   z-index: 130;
 }
+.downloads-layer.toolbar-menu-leave-active { pointer-events: none; }
+
+/* The Space icon picker still uses an anchored bubble. */
 .anchored-bubble {
   border-radius: 20px;
   background: var(--surface);
@@ -52,9 +55,9 @@
   display: flex;
   flex-direction: column;
   padding: 10px;
-  outline: none;
   user-select: none;
 }
+.downloads-panel:focus { outline: none; }
 .downloads-header {
   display: flex;
   align-items: center;
@@ -74,10 +77,6 @@
   top: calc(100% + 5px);
   width: max-content;
   padding: 5px;
-  border: 1px solid var(--panel-edge);
-  border-radius: 10px;
-  background: var(--panel);
-  box-shadow: 0 6px 20px var(--panel-shadow);
 }
 .downloads-menu button { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
 .downloads-menu button:disabled { opacity: .4; cursor: default; }

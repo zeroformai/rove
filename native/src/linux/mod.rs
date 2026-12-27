@@ -490,8 +490,8 @@ impl App {
                 secondary,
                 viewport,
                 ..
-            } if primary.valid()
-                && secondary.is_none_or(|rect| rect.valid())
+            } if primary.valid_page()
+                && secondary.is_none_or(|rect| rect.valid_page())
                 && viewport.is_none_or(|viewport| viewport.valid()) =>
             {
                 self.layout = Some((primary, secondary));
@@ -913,6 +913,7 @@ fn library_command(command: &Command) -> bool {
             | Command::Restore { .. }
             | Command::RenameTab { .. }
             | Command::Reorder { .. }
+            | Command::PlaceTab { .. }
             | Command::Move { .. }
             | Command::Pin { .. }
             | Command::OpenBookmark { .. }

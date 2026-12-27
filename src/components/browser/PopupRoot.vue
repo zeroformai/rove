@@ -65,11 +65,12 @@ if (dragChannel) dragChannel.onmessage = ({ data }) => {
     const template = document.createElement("template");
     template.innerHTML = data.html;
     const row = template.content.firstElementChild;
-    if (!(row instanceof HTMLElement) || !row.matches(".tab-drag-item")) return;
+    if (!(row instanceof HTMLElement) || !row.matches(".tab-drag-item, .space-ghost")) return;
     dragItem?.remove();
     dragItem = row;
     dragId = data.id;
     document.body.append(row);
+    if (data.scrollTop && row.matches(".space-column")) row.querySelector(".space-pages")!.scrollTop = data.scrollTop;
     report();
     dragChannel.postMessage({ id: dragId });
   } else if (dragItem && data.id === dragId) {

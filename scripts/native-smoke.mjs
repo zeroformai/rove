@@ -214,6 +214,8 @@ try{
   await ui.getByRole('tab',{name:'First fixture'}).click();
   checks.push('原生中键关闭后台及固定标签；后台关闭不切换或重载当前网页，关闭后可恢复');
   await send(ui,{type:'thumbnails'});
+  await ui.getByRole('button',{name:'资料库',exact:true}).click();
+  await ui.getByRole('button',{name:'标签页',exact:true}).click();
   await ui.getByRole('button',{name:'全部标签页',exact:true}).click();
   const thumb=popup.locator('.tab-snapshot').first();await thumb.waitFor();
   const captured=await thumb.evaluate(async img=>{await img.decode();const c=document.createElement('canvas');c.width=c.height=1;const x=c.getContext('2d');x.drawImage(img,0,0,img.naturalWidth,img.naturalHeight,0,0,1,1);return {width:img.naturalWidth,height:img.naturalHeight,src:img.src,pixel:[...x.getImageData(0,0,1,1).data]}});

@@ -3,6 +3,16 @@
 import type { DownloadItem } from "./types";
 import { DEFAULT_INTERFACE_LANGUAGE, translate, type InterfaceLanguage } from "./language";
 
+// Keep the Library and file icons in sync with native download organization.
+export function downloadType(name: string) {
+  if (/\.(png|jpe?g|gif|webp|svg|bmp|tiff?|ico|avif|heic)$/i.test(name)) return "image";
+  if (/\.(mp4|mkv|webm|mov|avi|m4v|wmv)$/i.test(name)) return "video";
+  if (/\.(mp3|wav|flac|aac|m4a|ogg|opus)$/i.test(name)) return "audio";
+  if (/\.(pdf|txt|md|rtf|docx?|odt|xlsx?|ods|csv|pptx?|odp|epub)$/i.test(name)) return "document";
+  if (/\.(zip|rar|7z|tar|gz|bz2|xz|tgz|zst)$/i.test(name)) return "archive";
+  if (/\.(exe|msi|msix|msixbundle|appx|appxbundle|dmg|pkg|apk|deb|rpm|appimage)$/i.test(name)) return "app";
+}
+
 /** Byte sizes the way the panel writes them: compact, 1024-based, one decimal. */
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";

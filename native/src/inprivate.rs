@@ -114,6 +114,7 @@ pub fn blocked(command: &Command) -> bool {
             | CollapsePinFolder { .. }
             | RemovePinFolder { .. }
             | Move { .. }
+            | PlaceTab { .. }
             | SwitchSpace { .. }
             | CreateSpace { .. }
             | UpdateSpace { .. }

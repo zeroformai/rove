@@ -2,7 +2,7 @@
 import type { BrowserState, Command, Tab } from "./types";
 import { HISTORY_URL, host, isHistoryUrl, tabAddress } from "./address";
 import { favorite, MAX_FAVORITES, sameFavoriteUrl } from "./favorites";
-import { activateTab, bookmarkCommand, openBookmark, removeBookmark, savedPage, upgradeLibrary } from "./bookmarks";
+import { activateTab, bookmarkCommand, openBookmark, removeBookmark, savedPage, unpinForDrop, upgradeLibrary } from "./bookmarks";
 import { tabsToDismiss } from "./command";
 import { sameOrigin } from "./favicon";
 import { codexSiteDomain, type CodexAccessChange } from "./codex-access";
@@ -167,7 +167,10 @@ export function reduce(s: BrowserState, c: Command): BrowserState {
     }
     case "spaceReorder": {
       const index = s.spaces.findIndex((space) => space.id === c.id);
-      if (index >= 0 && c.id !== c.before && s.spaces.some((space) => space.id === c.before)) { const [space] = s.spaces.splice(index, 1); s.spaces.splice(s.spaces.findIndex((space) => space.id === c.before), 0, space!); }
+      if (index >= 0 && c.id !== c.before && s.spaces.some((space) => space.id === c.before)) {
+        const [space] = s.spaces.splice(index, 1);
+        s.spaces.splice(s.spaces.findIndex((space) => space.id === c.before) + Number(c.after === true), 0, space!);
+      }
       break;
     }
     case "spaceDelete": {
@@ -278,6 +281,33 @@ export function reduce(s: BrowserState, c: Command): BrowserState {
         s.tabs.push(t);
         activate(t);
       }
+      break;
+    }
+    case "tabPlace": {
+      if (!s.spaces.some(space => space.id === c.spaceId)) throw Error("工作区不存在");
+      if (c.before && !s.tabs.some(t => t.id === c.before && t.id !== c.id && t.id !== c.partner &&
+        !t.bookmarkId && !t.pinned && t.spaceId === c.spaceId))
+        throw Error("目标位置已变化，请重试");
+      const pinned = s.pins?.find(p => p.id === c.id);
+      const panes = pinned && unpinForDrop(s, pinned.id, String(c.spaceId));
+      if (panes) syncPinLayouts(s);
+      const source = panes?.[0] ?? tab();
+      if (!source || source.bookmarkId || source.pinned) throw Error("标签页不存在");
+      const partner = panes ? panes[1]?.id : c.partner;
+      const moving = (id: string) => id === source.id || id === partner;
+      if (partner && !s.tabs.some(t => t.id === partner && t !== source && !t.bookmarkId && !t.pinned &&
+        t.spaceId === source.spaceId && (source.splitWith === t.id || t.splitWith === source.id)))
+        throw Error("目标位置已变化，请重试");
+      if (source.spaceId !== c.spaceId) {
+        for (const t of s.tabs) {
+          if (t.splitWith && moving(t.id) !== moving(t.splitWith)) delete t.splitWith;
+          if (moving(t.id)) t.spaceId = String(c.spaceId);
+        }
+        if (moving(s.activeTab)) s.activeSpace = String(c.spaceId);
+      }
+      const row = s.tabs.filter(t => moving(t.id));
+      s.tabs = s.tabs.filter(t => !moving(t.id));
+      s.tabs.splice(c.before ? s.tabs.findIndex(t => t.id === c.before) : s.tabs.length, 0, ...row);
       break;
     }
     case "move": {

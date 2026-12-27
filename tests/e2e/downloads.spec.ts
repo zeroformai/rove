@@ -48,13 +48,17 @@ test("downloads panel opens from the sidebar and lists every state", async ({
 }) => {
   await expect(browserMenuTrigger(page)).toHaveAccessibleDescription("1 个下载进行中");
   const menu = await openBrowserMenu(page);
+  const menuBox = (await menu.boundingBox())!;
   const entry = menu.getByRole("menuitem", { name: "下载", exact: true });
   await expect(entry).toHaveAccessibleDescription("1 个进行中");
   await entry.click();
   await expect(menu).toHaveCount(0);
   const panel = page.getByRole("dialog", { name: "下载" });
   await expect(panel).toBeVisible();
-  await expect(panel).toHaveCSS("border-top-width", "0px");
+  expect(await panel.boundingBox()).toMatchObject({ x: menuBox.x, y: menuBox.y });
+  await expect(panel).toHaveCSS("border-radius", "10px");
+  await expect(panel).toHaveCSS("border-width", "0px");
+  expect(await panel.evaluate(el => getComputedStyle(el, "::after").content)).toBe("none");
   await expect(panel.locator(".download-row")).toHaveCount(3);
   await expect(panel).toContainText("movie.mp4");
   await expect(panel).toContainText("50% · 5 MB / 10 MB");
@@ -118,9 +122,11 @@ test("downloads replace the command panel and the actions menu supports the keyb
   const panel = page.getByRole("dialog", { name: "下载" });
   await expect(panel).toBeVisible();
   await expect(page.locator(".command-panel")).toHaveCount(0);
+  await expect(panel).toHaveCSS("outline-style", "none");
   await panel.getByRole("button", { name: "更多下载操作" }).focus();
   await page.keyboard.press("ArrowDown");
   await expect(panel.getByRole("menuitem")).toBeFocused();
+  await expect(panel.getByRole("menu")).toHaveCSS("border-width", "0px");
   await page.keyboard.press("Escape");
   await expect(panel.getByRole("menu")).toHaveCount(0);
   await expect(panel).toBeVisible();
@@ -244,7 +250,7 @@ test("search filters filenames and completed rows offer explicit open, reveal an
   await expect(panel.locator(".download-row")).toHaveCount(2);
 });
 
-test("long names wrap, history scrolls and the bubble stays anchored on resize", async ({ page }) => {
+test("long names wrap, history scrolls and the downloads panel stays below Rove on resize", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 600 });
   await page.evaluate((list) => window.__ERA_RECEIVE__?.({ type: "downloads", items: list }),
     Array.from({ length: 18 }, (_, i) => download({ ...items[1], id: `long-${i}`, filename: `BaiduNetdisk_${"longfilename".repeat(8)}_${i}.exe` })),
@@ -266,8 +272,7 @@ test("long names wrap, history scrolls and the bubble stays anchored on resize",
   await expect.poll(async () => panel.evaluate((element) => {
     const anchor = document.querySelector(".browser-menu-trigger")!.getBoundingClientRect();
     const box = element.getBoundingClientRect();
-    const tip = parseFloat(getComputedStyle(element).getPropertyValue("--bubble-tip"));
-    return Math.abs(box.x + tip - anchor.x - anchor.width / 2) < 1 && Math.abs(box.top - 10 - anchor.bottom) < 1;
+    return box.x === 8 && Math.abs(box.top - 4 - anchor.bottom) < 1;
   })).toBe(true);
 });
 

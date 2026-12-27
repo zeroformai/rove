@@ -122,6 +122,7 @@ html[data-reduce-motion="true"] :is(.bubble-enter-active, .bubble-leave-active) 
 }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-reduce-motion="true"]) :is(.sidebar-action, .space-menu-item),
+  :root:not([data-reduce-motion="true"]) .space-form-actions > button,
   :root:not([data-reduce-motion="true"]) .tab-surface {
     transition:
       background var(--motion-quick) var(--ease-out),
@@ -129,6 +130,7 @@ html[data-reduce-motion="true"] :is(.bubble-enter-active, .bubble-leave-active) 
   }
   /* Scale the surface so hit testing and drag measurements use the full row. */
   :root:not([data-reduce-motion="true"]) :is(.sidebar-action, .space-menu-item):active,
+  :root:not([data-reduce-motion="true"]) .space-form-actions > button:enabled:active,
   :root:not([data-reduce-motion="true"]) .tab-row:active:not(.tab-drag-source, :has(button:active)) > .tab-surface {
     scale: 0.97;
     transition-duration: var(--motion-quick);
@@ -520,7 +522,7 @@ body > .tab-drag-folder { padding: 0 3px; }
 :root[data-animations-off~="reader"][data-animations-off~="readerStyle"] .reader-controls { transition: none !important; }
 
 /* Button press and hover may share a transition list. */
-:root[data-animations-off~="press"] :is(.sidebar-action, .space-menu-item, .tab-surface) {
+:root[data-animations-off~="press"] :is(.sidebar-action, .space-menu-item, .tab-surface, .space-form-actions > button) {
   scale: none !important;
 }
 :root[data-animations-off~="press"] :is(.now-playing-action, .download-action, .quit-actions button,

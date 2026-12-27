@@ -707,6 +707,7 @@ mod tests {
             .apply(&Command::ReorderSpace {
                 id: "studio".into(),
                 before: "work".into(),
+                after: false,
             })
             .unwrap();
         assert_eq!(state.spaces[1].id, "studio");

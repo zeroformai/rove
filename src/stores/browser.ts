@@ -203,6 +203,7 @@ export const useBrowser = defineStore("browser", () => {
   const commandOpen = ref(false),
     quitOpen = ref(false),
     thumbnails = ref<Record<string, string>>({}),
+    downloadThumbnails = shallowRef<Record<string, string>>({}),
     tabSwitcher = shallowRef<TabSwitcherState>(),
     previewTarget = ref<string>(),
     previewHiddenTicket = ref(0),
@@ -222,6 +223,8 @@ export const useBrowser = defineStore("browser", () => {
     commandMode = ref<"new" | "edit">("new"),
     commandTabId = ref<string | null>(null),
     deskOpen = ref(false),
+    libraryOpen = ref(false),
+    librarySpaces = ref(false),
     settingsOpen = ref(false),
     browserMenuOpen = ref(false),
     browserMenuAnchor = ref<Rect>(),
@@ -354,6 +357,12 @@ export const useBrowser = defineStore("browser", () => {
   });
   const savedBookmarks = computed(() => new Map([...(state.value.pins || []), ...state.value.favorites].map(mark => [mark.id, mark])));
   const activeBookmark = computed(() => active.value?.bookmarkId ? savedBookmarks.value.get(active.value.bookmarkId) : undefined);
+  watch(libraryOpen, open => {
+    if (!open) {
+      downloadThumbnails.value = {};
+      librarySpaces.value = false;
+    }
+  });
   const activeDownloads = computed(() => activeDownloadCount(downloads.value));
   // Settings updates send the whole form. Keep successive clicks cumulative
   // while earlier native snapshots are still on their way back.
@@ -795,6 +804,7 @@ export const useBrowser = defineStore("browser", () => {
             "spaceCreate",
             "restore",
             "move",
+            "tabPlace",
             "close",
           ].includes(c.type)
         ) {
@@ -1081,6 +1091,7 @@ export const useBrowser = defineStore("browser", () => {
     if (linux && e.type === "sidebarMenuDismissed" && sidebarContextMenu.value) contextMenu.value = undefined;
     if (e.type === "popupState" && e.popup) receivePopup(e.popup);
     if (e.type === "tabSwitcher") tabSwitcher.value = e.switcher ?? undefined;
+    if (e.type === "downloadThumbnails" && e.images && libraryOpen.value) downloadThumbnails.value = e.images;
     if (e.type === "thumbnails" && e.images) thumbnails.value = e.images;
     if (e.type === "thumbnail" && e.id) {
       const allowed = new Set(e.kept || Object.keys(thumbnails.value));
@@ -1391,6 +1402,7 @@ export const useBrowser = defineStore("browser", () => {
     hoverPreview,
     previewAnimationDone,
     thumbnails,
+    downloadThumbnails,
     tabSwitcher,
     switchTab,
     previewTarget,
@@ -1498,6 +1510,8 @@ export const useBrowser = defineStore("browser", () => {
     commandMode,
     commandTabId,
     deskOpen,
+    libraryOpen,
+    librarySpaces,
     settingsOpen,
     browserMenuOpen,
     browserMenuAnchor,

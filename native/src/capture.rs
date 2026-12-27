@@ -273,8 +273,33 @@ impl ThumbnailEncoder {
     }
 }
 
+/// Decode only bounded raster files from the host's completed downloads.
+pub fn download_thumbnail(path: &str) -> Option<String> {
+    let path = std::path::Path::new(path);
+    let format = image::ImageFormat::from_path(path).ok()?;
+    if !matches!(format, image::ImageFormat::Png | image::ImageFormat::Jpeg) {
+        return None;
+    }
+    let file = std::fs::File::open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() || metadata.len() > 16 * 1024 * 1024 {
+        return None;
+    }
+    let mut reader = image::ImageReader::with_format(std::io::BufReader::new(file), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(64 * 1024 * 1024);
+    reader.limits(limits);
+    thumbnail_url(reader.decode().ok()?.thumbnail(256, 256))
+}
+
 fn small_jpeg(png: &[u8]) -> Option<String> {
-    let image = decode_png(png).ok()?.thumbnail(480, 320).into_rgb8();
+    thumbnail_url(decode_png(png).ok()?.thumbnail(480, 320))
+}
+
+fn thumbnail_url(image: image::DynamicImage) -> Option<String> {
+    let image = image.into_rgb8();
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 75)
         .encode_image(&image)

@@ -199,6 +199,8 @@ test("overview search keeps space order and the other pane's title when only one
   );
   await page.goto("/");
   await page.evaluate(state => window.__ERA_RECEIVE__?.({ type: "state", state }), state);
+  await page.getByRole("button", { name: "资料库", exact: true }).click();
+  await page.getByRole("button", { name: "标签页", exact: true }).click();
   await page.getByRole("button", { name: "全部标签页", exact: true }).click();
   const groups = page.locator(".desk-space");
   const search = page.locator(".desk-search input");
@@ -217,6 +219,8 @@ test("middle click over the close icon and in the overview closes the intended t
   await setup(page);
   await page.locator('[data-tab-id="alpha"] .tab-close').click({ button: "middle", force: true });
   await expect(page.locator('[data-tab-id="alpha"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "资料库", exact: true }).click();
+  await page.getByRole("button", { name: "标签页", exact: true }).click();
   await page.getByRole("button", { name: "全部标签页", exact: true }).click();
   await page.locator(".desk-card").filter({ hasText: "beta" }).click({ button: "middle" });
   await expect(page.locator(".desk-card").filter({ hasText: "beta" })).toHaveCount(0);
