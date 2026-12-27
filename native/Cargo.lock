@@ -2384,7 +2384,7 @@ dependencies = [
 
 [[package]]
 name = "rove"
-version = "0.2.0-beta2"
+version = "0.2.0-beta3"
 dependencies = [
  "ammonia",
  "base64 0.22.1",
