@@ -6,27 +6,74 @@
   <meta name="color-scheme" content="light dark">
   <title></title>
   <style>
-    :root { color-scheme: light; color: #000; background: #fff; font-family: system-ui, "Segoe UI", sans-serif; }
-    :root[data-theme="dark"] { color-scheme: dark; color: #fff; background: #000; }
+    :root {
+      color-scheme: light;
+      --paper: #fff;
+      --ink: #22262f;
+      --muted: #71757d;
+      --pixel: #666;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #1e1e20;
+      --ink: #f2f3f6;
+      --muted: #a6a8b0;
+      --pixel: #bcbcc0;
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 40px 28px; }
-    main { width: 100%; max-width: 420px; }
-    h1 { margin: 0 0 16px; font-size: 26px; font-weight: 500; line-height: 1.4; letter-spacing: -.02em; }
-    p { margin: 0; font-size: 14px; line-height: 1.8; }
-    #address { margin-top: 20px; overflow-wrap: anywhere; unicode-bidi: plaintext; }
-    #code { margin-top: 6px; font: 11px/1.8 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
-    button { margin-top: 32px; padding: 10px 18px; border: 1px solid currentColor; border-radius: 0; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
-    button:hover { background: #000; color: #fff; border-color: #000; }
-    :root[data-theme="dark"] button:hover { background: #fff; color: #000; border-color: #fff; }
-    button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-    @media (max-width: 360px) { body { padding: 28px 20px; } h1 { font-size: 22px; } }
+    body { margin: 0; min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px 16px; }
+    main {
+      width: min(100%, 38em);
+      min-width: 0;
+      text-align: center;
+      overflow-wrap: anywhere;
+      font-size: clamp(16px, min(1.667vw, 2.265vh), 32px);
+    }
+    svg { display: block; margin: 0 auto .65em; width: 4.125em; color: var(--pixel); }
+    h1 { margin: 0 0 .2em; font-size: 1.75em; line-height: 1.5; font-weight: 400; text-wrap: balance; }
+    p { margin: 0; font-size: .9375em; line-height: 1.4; font-weight: 300; text-wrap: pretty; }
+    #address { font-weight: 600; }
+    #code { margin-top: .42em; color: var(--muted); font: .75em/1.4 Consolas, ui-monospace, monospace; }
+    button {
+      display: block;
+      margin: 1.75em auto 0;
+      padding: 0 .88em;
+      border: 0;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--paper);
+      font: inherit;
+      font-size: 1.125em;
+      font-weight: 300;
+      line-height: 2.04;
+      cursor: pointer;
+    }
+    button:hover { opacity: .88; }
+    button:active { opacity: .75; }
+    button:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+    @media (max-width: 380px), (max-height: 360px) {
+      svg { width: 3.25em; }
+      h1 { font-size: 1.5em; }
+      button { margin-top: 1.35em; }
+    }
   </style>
 </head>
 <body>
   <main aria-labelledby="heading">
+    <svg aria-hidden="true" viewBox="0 0 132 162" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+      <path d="M12 0h108v6H12zM6 6h6v6H6zM120 6h6v6h-6zM0 12h6v128H0zM126 12h6v128h-6z"/>
+      <path fill-rule="evenodd" d="M6 134h120v28H6zM12 140h108v16H12z"/>
+      <path d="M23 18h86v6H23zM17 24h6v67h-6zM109 24h6v67h-6zM23 91h86v6H23z"/>
+      <g id="eye"><path d="M38 36h6v6h-6zM50 36h6v6h-6zM44 42h6v6h-6zM38 48h6v6h-6zM50 48h6v6h-6z"/></g>
+      <use href="#eye" x="38"/>
+      <path d="M58 57h4v4h-4zM70 57h4v4h-4zM62 61h8v4h-8zM50 70h31v6H50zM44 76h6v6h-6zM81 76h10v6H81zM91 82h6v6h-6z"/>
+      <path d="M17 112h13v6H17zM62 112h53v6H62z"/>
+    </svg>
     <h1 id="heading"></h1>
-    <p id="description"></p>
-    <p id="address" dir="auto"></p>
+    <p><bdi id="address" dir="ltr"></bdi> <span id="description"></span></p>
     <p id="code"></p>
     <button type="button" id="retry"></button>
   </main>

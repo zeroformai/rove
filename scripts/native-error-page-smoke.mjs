@@ -8,12 +8,13 @@ import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 let recovered = false;
+let peekRecovered = false;
 let recoveredHttp = false;
 const emptyErrors = new Map([['/empty-404', 404], ['/empty-500', 500]]);
 const requests = new Set();
 const server = createServer((req, res) => {
   requests.add(req.url);
-  if (req.url.startsWith('/failure') && !recovered) { req.socket.destroy(); return; }
+  if (req.url.startsWith('/failure') && !(req.url === '/failure-peek' ? peekRecovered : recovered)) { req.socket.destroy(); return; }
   if (req.url === '/slow') return;
   const emptyStatus = emptyErrors.get(req.url);
   if (emptyStatus && !recoveredHttp) {
@@ -44,14 +45,19 @@ async function send(command) {
   await ui.evaluate(command => window.ipc.postMessage(JSON.stringify(command)), command);
 }
 async function errorAt(url, page = web) {
-  await waitFor(() => page.evaluate(url => document.getElementById('address')?.textContent === url, url), 'custom error page at ' + url);
   const session = await page.context().newCDPSession(page);
-  const history = await session.send('Page.getNavigationHistory');
+  await waitFor(async () => {
+    const history = await session.send('Page.getNavigationHistory');
+    return history.entries[history.currentIndex].url === url &&
+      await page.evaluate(() => !!document.getElementById('retry'));
+  }, 'custom error page at ' + url);
   await session.detach();
-  assert.equal(history.entries[history.currentIndex].url, url, 'native failed URL is preserved');
-  assert.equal(await page.title(), '无法打开网页');
+  assert.equal(await page.title(), '无法加载页面');
+  assert.equal(await page.locator('#address').textContent(), new URL(url).hostname);
+  assert.ok(!(await page.locator('main').textContent()).includes(new URL(url).pathname));
   assert.equal(await page.getByRole('button').count(), 1);
-  assert.equal(await page.locator('svg, img, canvas, iframe').count(), 0, 'no decorations');
+  assert.equal(await page.locator('main > svg[aria-hidden="true"]').count(), 1);
+  assert.equal(await page.locator('img, canvas, iframe').count(), 0, 'no external artwork');
 }
 try {
   child = spawn(resolve(process.env.ERA_SMOKE_EXE || 'native/target/debug/rove.exe'), [], {
@@ -78,13 +84,15 @@ try {
   const failed = base + '/failure?value=%3Cscript%3E%22%26';
   await send({ type: 'navigate', url: failed });
   await errorAt(failed);
-  assert.ok(await web.locator('#code').textContent());
+  assert.match(await web.locator('#code').textContent(), /^ERR_/);
+  assert.equal(await web.locator('#description').textContent(), '暂时无法加载，请稍后重试。');
   await waitFor(() => ui.evaluate(url => {
     const tab = window.__lastState.tabs.find(tab => tab.id === window.__lastState.activeTab);
     return tab.url === url && !tab.loading;
   }, failed), 'host URL and loading state');
-  checks.push('连接失败显示自定义错误页，地址和加载状态正确，特殊字符按文本显示');
+  checks.push('连接失败时仅展示域名和错误信息，完整地址与加载状态正确');
   await web.screenshot({ path: join(output, 'error-light.png') });
+  await web.locator('main').screenshot({ path: join(output, 'error-layout.png'), scale: 'css' });
 
   await send({ type: 'back' });
   await web.getByRole('heading', { name: 'Fixture /first' }).waitFor();
@@ -93,12 +101,12 @@ try {
   checks.push('前进和后退保留原生导航历史');
 
   await send({ type: 'theme' });
-  await waitFor(() => web.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === 'rgb(0, 0, 0)'), 'dark background');
-  assert.equal(await web.evaluate(() => getComputedStyle(document.documentElement).color), 'rgb(255, 255, 255)');
+  await waitFor(() => web.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === 'rgb(30, 30, 32)'), 'dark background');
+  assert.equal(await web.evaluate(() => getComputedStyle(document.documentElement).color), 'rgb(242, 243, 246)');
   await web.screenshot({ path: join(output, 'error-dark.png') });
   await send({ type: 'theme' });
   await waitFor(() => web.evaluate(() => getComputedStyle(document.documentElement).backgroundColor === 'rgb(255, 255, 255)'), 'light background');
-  checks.push('错误页实时跟随明暗主题，仅使用黑白');
+  checks.push('错误页实时跟随明暗主题');
 
   await web.evaluate(() => document.body.dataset.beforeReload = 'true');
   await send({ type: 'reload' });
@@ -128,16 +136,16 @@ try {
   await send({ type: 'settingsUpdate', settings: { ...settings, language: 'en' } });
   await web.getByRole('heading', { name: 'This page could not be opened', exact: true }).waitFor();
   assert.equal(await web.locator('html').getAttribute('lang'), 'en');
-  assert.equal(await web.locator('#description').textContent(), 'This page could not be found. Check the address and try again.');
+  assert.equal(await web.locator('#description').textContent(), 'could not find this page. Check the address and try again.');
   await web.getByRole('button', { name: 'Reload', exact: true }).waitFor();
   await send({ type: 'navigate', url: base + '/empty-500' });
   await waitFor(() => web.locator('#code').textContent().then(code => code === 'HTTP 500'), 'English HTTP 500');
   assert.equal(await web.title(), 'This page could not be opened');
-  assert.equal(await web.locator('#description').textContent(), 'The server could not process the request. Try again later.');
+  assert.equal(await web.locator('#description').textContent(), 'could not process the request. Try again later.');
   await send({ type: 'back' });
   await waitFor(() => web.locator('#code').textContent().then(code => code === 'HTTP 404'), 'English HTTP 404');
   await send({ type: 'settingsUpdate', settings });
-  await web.getByRole('heading', { name: '无法打开网页', exact: true }).waitFor();
+  await web.getByRole('heading', { name: '无法加载页面', exact: true }).waitFor();
   checks.push('英文设置即时更新当前错误页，也应用于后续导航');
   recoveredHttp = true;
   await web.getByRole('button', { name: '重新加载', exact: true }).click();
@@ -163,10 +171,10 @@ try {
   await send({ type: 'peekOpen', url: peekFailure });
   const peek = await waitFor(() => pageBrowser.contexts().flatMap(context => context.pages()).find(page => page !== previous && page !== web), 'Peek renderer');
   await errorAt(peekFailure, peek);
-  recovered = true;
+  peekRecovered = true;
   await peek.getByRole('button', { name: '重新加载', exact: true }).click();
   await peek.getByRole('heading', { name: 'Fixture /failure-peek' }).waitFor();
-  assert.equal(await web.locator('#address').textContent(), initialFailure, 'Peek retry leaves source tab unchanged');
+  await errorAt(initialFailure, web);
   checks.push('Peek 首次加载失败使用同一错误页，重试不影响来源标签');
 
   console.log(JSON.stringify({ passed: true, profile, checks }, null, 2));

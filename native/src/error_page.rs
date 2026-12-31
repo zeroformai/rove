@@ -52,11 +52,13 @@ impl ErrorPage {
 #[derive(Clone, Copy)]
 struct Description(&'static str, &'static str);
 
+const UNAVAILABLE: Description = Description("暂时无法加载，请稍后重试。", "could not be loaded. Try again later.");
+
 fn text_script(english: bool, Description(chinese, english_description): Description) -> String {
     let (language, heading, description, retry) = if english {
         ("en", "This page could not be opened", english_description, "Reload")
     } else {
-        ("zh-CN", "无法打开网页", chinese, "重新加载")
+        ("zh-CN", "无法加载页面", chinese, "重新加载")
     };
     let text = serde_json::json!({
         "language": language, "heading": heading, "description": description, "retry": retry,
@@ -134,15 +136,15 @@ pub fn install(view: &WebView, dark: bool, language: &str) -> windows::core::Res
             }
             let (description, code) = match http_status {
                 404 => (
-                    Description("找不到这个网页，请检查网址后重试。", "This page could not be found. Check the address and try again."),
+                    Description("没有这个页面，请检查网址后重试。", "could not find this page. Check the address and try again."),
                     format!("HTTP {http_status}"),
                 ),
                 400..=499 => (
-                    Description("网站无法处理此请求，请检查网址后重试。", "The site could not process the request. Check the address and try again."),
+                    Description("无法处理此请求，请检查网址后重试。", "could not process the request. Check the address and try again."),
                     format!("HTTP {http_status}"),
                 ),
                 500..=599 => (
-                    Description("网站服务器暂时无法处理请求，请稍后重试。", "The server could not process the request. Try again later."),
+                    Description("暂时无法处理请求，请稍后重试。", "could not process the request. Try again later."),
                     format!("HTTP {http_status}"),
                 ),
                 _ => {
@@ -151,8 +153,10 @@ pub fn install(view: &WebView, dark: bool, language: &str) -> windows::core::Res
                 }
             };
             completed_state.description.set(Some(description));
+            let host = url::Url::parse(&completed_state.url.borrow()).ok()
+                .and_then(|url| url.host_str().map(str::to_owned));
             let data = serde_json::json!({
-                "url": &*completed_state.url.borrow(), "code": code,
+                "host": host, "code": code,
                 "theme": if completed_state.dark.get() { "dark" } else { "light" },
             });
             let html = serde_json::to_string(include_str!("error-page.html")).unwrap();
@@ -164,7 +168,7 @@ pub fn install(view: &WebView, dark: bool, language: &str) -> windows::core::Res
                 document.open(); document.write({html}); document.close();
                 document.documentElement.dataset.theme = data.theme;
                 {text}
-                document.getElementById('address').textContent = data.url;
+                document.getElementById('address').textContent = data.host;
                 document.getElementById('code').textContent = data.code;
                 document.getElementById('retry').addEventListener('click', () => location.reload());
                 return true;
@@ -189,41 +193,39 @@ pub fn install(view: &WebView, dark: bool, language: &str) -> windows::core::Res
 fn error_message(status: COREWEBVIEW2_WEB_ERROR_STATUS) -> (Description, &'static str) {
     match status {
         COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED => (
-            Description("找不到这个网站，请检查网址后重试。", "This site could not be found. Check the address and try again."),
-            "HOST_NAME_NOT_RESOLVED",
+            Description("的服务器地址无法解析，请检查网址后重试。", "could not be found. Check the address and try again."),
+            "ERR_NAME_NOT_RESOLVED",
         ),
         COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED => {
-            (Description("网络连接已断开，请检查网络后重试。", "You’re offline. Check your connection and try again."), "DISCONNECTED")
+            (Description("暂时无法访问，请检查网络连接。", "is unavailable while you’re offline. Check your connection and try again."), "ERR_INTERNET_DISCONNECTED")
         }
-        COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT => (Description("网站响应时间过长，请稍后重试。", "The site took too long to respond. Try again later."), "TIMEOUT"),
+        COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT => (Description("响应时间过长，请稍后重试。", "took too long to respond. Try again later."), "ERR_TIMED_OUT"),
         COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT
         | COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE => (
-            Description("无法连接到这个网站，请检查网络或稍后重试。", "Could not connect to this site. Check your connection or try again later."),
-            "CANNOT_CONNECT",
+            Description("暂时无法连接，请检查网络或稍后重试。", "could not be reached. Check your connection or try again later."),
+            "ERR_CANNOT_CONNECT",
         ),
-        COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED
-        | COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET => {
-            (Description("与网站的连接已中断，请重新加载。", "The connection was interrupted. Reload the page to try again."), "CONNECTION_INTERRUPTED")
-        }
+        COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED => (UNAVAILABLE, "ERR_CONNECTION_ABORTED"),
+        COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET => (UNAVAILABLE, "ERR_CONNECTION_RESET"),
         COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
         | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
         | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID => (
-            Description("网站的安全证书有问题，无法建立安全连接。", "A problem with the site’s certificate prevented a secure connection."),
-            "CERTIFICATE_ERROR",
+            Description("的安全证书有问题，无法建立安全连接。", "could not establish a secure connection because of a certificate problem."),
+            "ERR_CERTIFICATE_ERROR",
         ),
         COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED => {
-            (Description("网站重定向失败，请稍后重试。", "The site could not redirect you. Try again later."), "REDIRECT_FAILED")
+            (Description("重定向失败，请稍后重试。", "could not redirect you. Try again later."), "ERR_REDIRECT_FAILED")
         }
         COREWEBVIEW2_WEB_ERROR_STATUS_VALID_AUTHENTICATION_CREDENTIALS_REQUIRED => (
-            Description("网站需要身份验证，请检查登录信息后重试。", "The site requires authentication. Check your sign-in details and try again."),
-            "AUTHENTICATION_REQUIRED",
+            Description("需要身份验证，请检查登录信息后重试。", "requires authentication. Check your sign-in details and try again."),
+            "ERR_AUTHENTICATION_REQUIRED",
         ),
         COREWEBVIEW2_WEB_ERROR_STATUS_VALID_PROXY_AUTHENTICATION_REQUIRED => (
-            Description("代理服务器需要身份验证，请检查代理设置后重试。", "The proxy server requires authentication. Check your proxy settings and try again."),
-            "PROXY_AUTHENTICATION_REQUIRED",
+            Description("需要通过代理服务器验证，请检查代理设置后重试。", "could not be reached. Check your proxy sign-in details and try again."),
+            "ERR_PROXY_AUTHENTICATION_REQUIRED",
         ),
-        _ => (Description("网页暂时无法加载，请稍后重试。", "The page could not be loaded. Try again later."), "LOAD_FAILED"),
+        _ => (UNAVAILABLE, "ERR_LOAD_FAILED"),
     }
 }
