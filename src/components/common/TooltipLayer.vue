@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { tooltipParts } from "../../lib/tooltip";
 
 const SHOW_DELAY = 480;
 const VIEWPORT_MARGIN = 8;
 const TARGET_GAP = 8;
 
 const text = ref("");
+const parts = computed(() => tooltipParts(text.value));
 const visible = ref(false);
 const bubble = ref<HTMLElement>();
 let target: Element | undefined;
@@ -181,7 +183,12 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="app-tooltip">
-      <div v-if="visible" ref="bubble" class="app-tooltip" role="tooltip">{{ text }}</div>
+      <div v-if="visible" ref="bubble" class="app-tooltip" role="tooltip">
+        <template v-for="(part, index) in parts" :key="index">
+          <kbd v-if="part.kind === 'kbd'">{{ part.text }}</kbd>
+          <template v-else>{{ part.text }}</template>
+        </template>
+      </div>
     </Transition>
   </Teleport>
 </template>
@@ -192,7 +199,7 @@ onBeforeUnmount(() => {
   z-index: 20000;
   width: max-content;
   max-width: min(300px, calc(100vw - 16px));
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: 7px;
   background: var(--panel);
@@ -208,6 +215,7 @@ onBeforeUnmount(() => {
   transform-origin: center bottom;
   will-change: transform, opacity;
 }
+.app-tooltip kbd { vertical-align: middle; }
 :global(:root[data-theme="dark"]) .app-tooltip {
   box-shadow: 0 3px 10px rgb(0 0 0 / 0.28), 0 1px 2px rgb(0 0 0 / 0.16);
 }

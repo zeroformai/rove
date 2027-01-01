@@ -1003,7 +1003,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", record, true));
           <ul v-for="items in navigationGroups" :key="items[0]!.id" class="settings-nav-group">
             <li v-for="item in items" :key="item.id">
               <button
-                :data-tooltip="b.t(item.title)"
                 :aria-label="b.t(item.title)"
                 :aria-current="pane === item.id && !searching ? 'page' : undefined"
                 @click="pick(item.id)"

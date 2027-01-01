@@ -285,7 +285,7 @@ onBeforeUnmount(() => {
           <div v-for="item in b.extensions.items" :key="item.id" class="extension-menu-item" @contextmenu.prevent.stop="rightClick(item, $event)">
             <button type="button" class="extension-menu-tile"
               :aria-disabled="!item.enabled || !item.hasPage" :aria-label="tileLabel(item)"
-              :data-tooltip="tileLabel(item)" @click="open(item)" @keydown="tileKey(item, $event)">
+              :data-tooltip="unavailable(item) ? tileLabel(item) : undefined" @click="open(item)" @keydown="tileKey(item, $event)">
               <ExtensionIcon :src="item.icon" />
               <span>{{ item.name }}</span>
             </button>
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
               <Icon name="pin" :size="12" />
             </button>
           </div>
-          <button type="button" class="extension-menu-tile" :aria-label="b.t('浏览商店')" :data-tooltip="b.t('浏览商店')"
+          <button type="button" class="extension-menu-tile" :aria-label="b.t('浏览商店')"
             @click="close(); b.send({ type: 'new', url: CHROME_STORE_URL })">
             <Icon name="plus" :size="23" />
             <span>{{ b.t('浏览商店') }}</span>
@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
       @contextmenu.prevent>
       <button type="button" role="menuitem" tabindex="-1"
         :disabled="b.extensions.busy || (!isPinned(contextItem) && (!contextItem.enabled || pinLimitReached))"
-        :data-tooltip="pinTitle(contextItem)" @click="contextAct('pin')">
+        @click="contextAct('pin')">
         <Icon name="pin" :size="15" />
         {{ b.t(isPinned(contextItem) ? '取消固定' : '固定到工具栏') }}
       </button>

@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
             <div :id="dropTargetsOnly ? 'browser-menu-move-label' : 'browser-menu-spaces-label'" class="browser-menu-label">{{ dropTargetsOnly ? b.t('移动到工作区') : b.t('工作区') }}</div>
             <button v-for="(space, index) in b.state.spaces" :key="space.id" class="space-menu-item" role="menuitem" tabindex="-1"
               :aria-label="b.t('工作区 {name}', { name: space.name })" :aria-current="space.id === b.state.activeSpace ? 'true' : undefined"
-              :data-tooltip="space.id === b.state.activeSpace && !dropTargetsOnly ? b.t('编辑 {name}', { name: space.name }) : space.name"
+              :data-tooltip="space.id === b.state.activeSpace && !dropTargetsOnly ? b.t('编辑 {name}', { name: space.name }) : undefined"
               :data-tab-drop-space="dropTargetsOnly ? space.id : undefined"
               @click="!dropTargetsOnly && selectSpace(space.id)">
               <SpaceGlyph v-if="space.icon" :icon="space.icon" :size="16" /><Icon v-else name="spaces" :size="16" />

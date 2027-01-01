@@ -107,12 +107,12 @@ watch(() => b.downloadsOpen, async (open) => {
           >
             <DownloadFileIcon :filename="item.filename" />
             <div class="download-body">
-              <span class="download-name" :data-tooltip="item.filename">{{ item.filename }}</span>
+              <span class="download-name">{{ item.filename }}</span>
               <div v-if="isActiveDownload(item)" class="download-bar" :class="{ indeterminate: !item.total }"
                 role="progressbar" :aria-label="b.t('{name} 下载进度', { name: item.filename })" :aria-valuenow="item.total > 0 ? downloadPercent(item) : undefined" :aria-valuemin="0" :aria-valuemax="100" :aria-valuetext="downloadStatus(item, b.language)">
                 <span :style="{ transform: `scaleX(${item.total > 0 ? downloadFraction(item) : 0.3})` }" />
               </div>
-              <span class="download-meta" :class="{ caution: item.state === 'failed' || item.state === 'blocked' }" :data-tooltip="downloadStatus(item, b.language)">{{ downloadStatus(item, b.language) }}</span>
+              <span class="download-meta" :class="{ caution: item.state === 'failed' || item.state === 'blocked' }">{{ downloadStatus(item, b.language) }}</span>
               <button v-if="b.nativePopup && isFinalizingDownload(item)" class="download-open" @click="act('review', item.id)">{{ b.t('查看下载提示') }}</button>
               <button v-if="item.state === 'finished' && item.exists" class="download-open" @click="act('open', item.id)">{{ b.t('打开文件') }}</button>
             </div>

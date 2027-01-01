@@ -41,4 +41,10 @@ test("browser UI tooltips use the custom animated tooltip layer", async ({ page 
   expect(classes.some(name => name.includes("app-tooltip-enter-active"))).toBe(true);
   expect(classes.some(name => name.includes("app-tooltip-enter-from"))).toBe(true);
   expect(classes.some(name => name.includes("app-tooltip-leave-active"))).toBe(true);
+
+  const back = page.getByRole("button", { name: "后退", exact: true });
+  await back.hover();
+  await expect(tooltip).toBeVisible({ timeout: 2000 });
+  await expect(tooltip).toHaveText("后退 Alt + ←");
+  await expect(tooltip.locator("kbd")).toHaveText("Alt + ←");
 });
