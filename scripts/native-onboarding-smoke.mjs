@@ -60,7 +60,10 @@ try {
   await waitFor(async () => (await state()).onboarding.step === "hello", "initial state");
   assert.equal((await state()).tabs.length, 1);
   checks.push("Fresh profile presents a visible native welcome window; browser commands cannot bypass it");
-  await ui.getByRole("button", { name: "开始使用", exact: true }).click();
+  await ui.locator(".onboarding-hello .onboarding-greeting-art").waitFor();
+  await ui.locator(".onboarding-greeting-art path").last().waitFor({ state: "visible" });
+  await ui.screenshot({ path: join(output, "hello.png") });
+  await ui.getByRole("button", { name: "开始设置", exact: true }).click();
   await ui.getByRole("button", { name: "跳过", exact: true }).click();
   await ui.getByRole("region", { name: "编辑空间" }).waitFor();
   await ui.getByRole("textbox", { name: "工作区名称", exact: true }).fill("我的 Rove 空间");
@@ -91,13 +94,13 @@ try {
   assert.equal((await state()).settings.searchEngine, "bing");
   checks.push("SQLite restores the unfinished step, space appearance, theme, search engine, and favorites after process exit");
   await ui.getByRole("radio", { name: "暂时不用", exact: true }).check();
-  await ui.getByRole("button", { name: "开始浏览", exact: true }).click();
-  const greeting = ui.locator(".onboarding-greeting");
-  await greeting.waitFor();
-  assert.equal((await state()).onboarding.completed, true);
-  assert.equal(await ui.locator(".sidebar").count(), 0);
-  await greeting.getByRole("button", { name: "开始浏览", exact: true }).click();
+  await ui.getByRole("button", { name: "继续", exact: true }).click();
+  await ui.getByRole("heading", { name: "You're all set!" }).waitFor();
+  assert.equal((await state()).onboarding.completed, false);
+  await ui.getByRole("button", { name: "开始使用", exact: true }).click();
   await ui.locator(".sidebar").waitFor();
+  assert.equal((await state()).onboarding.completed, true);
+  assert.equal(await ui.locator(".onboarding").count(), 0);
   assert.equal(await ui.locator(".favorite-tile").count(), 2);
   await stop();
 
@@ -108,9 +111,9 @@ try {
   const popup = await waitFor(() => ui.context().pages().find(p => p.url().endsWith('?popup')), 'popup renderer');
   await ui.getByRole('button', { name: '浏览器菜单', exact: true }).click();
   await popup.getByRole('menuitem', { name: '设置', exact: true }).click();
-  await ui.getByRole("button", { name: "关于 Rove", exact: true }).click();
+  await ui.getByRole("button", { name: "通用", exact: true }).click();
   await ui.getByRole("button", { name: "打开欢迎引导", exact: true }).click();
-  await ui.getByRole("button", { name: "开始使用", exact: true }).click();
+  await ui.getByRole("button", { name: "开始设置", exact: true }).click();
   await ui.getByRole("button", { name: "跳过", exact: true }).click();
   await ui.getByRole("button", { name: "继续", exact: true }).click();
   assert.equal(await ui.getByRole("radio", { name: "Bing", exact: true }).isChecked(), true);

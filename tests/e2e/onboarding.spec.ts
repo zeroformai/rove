@@ -1,14 +1,49 @@
 import { chooseBrowserMenuItem } from "./browser-menu";
 import { expect, test } from "@playwright/test";
 
+async function expectTitleIcon(page: import("@playwright/test").Page, name: string) {
+  const heading = page.getByRole("heading", { level: 1 });
+  const icon = heading.locator(`svg.kubai-icon-${name}`);
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute("aria-hidden", "true");
+  const iconBox = await icon.boundingBox();
+  const titleBox = await heading.locator("span").boundingBox();
+  expect(iconBox!.y + iconBox!.height).toBeLessThanOrEqual(titleBox!.y);
+}
+
 async function reachSites(page: import("@playwright/test").Page) {
-  await page.getByRole("button", { name: "开始使用", exact: true }).click();
+  await page.getByRole("button", { name: "开始设置", exact: true }).click();
   await page.getByRole("button", { name: "跳过", exact: true }).click();
   await expect(page.getByRole("region", { name: "编辑空间" })).toBeVisible();
   await page.getByRole("button", { name: "继续", exact: true }).click();
   await expect(page.getByRole("radiogroup", { name: "默认搜索引擎" })).toBeVisible();
   await page.getByRole("button", { name: "继续", exact: true }).click();
 }
+
+test("step icons play on entry and return while the previous page leaves focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  // Sample the short Kubai animation deterministically, even during a native build.
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 1000);
+  await page.goto("/?onboarding");
+  const heading = page.getByRole("heading", { level: 1 });
+  const icon = heading.locator(".kubai-icon-import");
+  async function checkImportEntry() {
+    await expect(heading).toBeFocused();
+    const rest = await icon.innerHTML();
+    await page.clock.runFor(350);
+    expect(await icon.innerHTML()).not.toBe(rest);
+    await page.clock.runFor(1000);
+    expect(await icon.innerHTML()).toBe(rest);
+  }
+  await page.getByRole("button", { name: "开始设置" }).click();
+  await checkImportEntry();
+  await page.getByRole("button", { name: "跳过", exact: true }).click();
+  await expect(heading.locator(".kubai-icon-palette")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await checkImportEntry();
+});
 
 test("native import picker selects data, blocks busy navigation, and retries failures", async ({ page }) => {
   await page.addInitScript(() => {
@@ -72,23 +107,82 @@ test("native import picker selects data, blocks busy navigation, and retries fai
   await page.screenshot({ path: "test-results/import-small.png", animations: "disabled" });
 });
 
+test("handwritten hello opens setup, replays and keeps the start action available", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?onboarding");
+  const art = page.locator(".onboarding-greeting-art");
+  const lastStroke = art.locator("path").last();
+  const start = page.getByRole("button", { name: "开始设置", exact: true });
+  await expect(start).toBeEnabled();
+  await expect(lastStroke).toHaveCSS("visibility", "hidden");
+  await expect(lastStroke).toHaveCSS("stroke-dashoffset", "0px");
+  await expect(page.locator(".onboarding-flow")).toHaveCSS("background-image", /^radial-gradient\(/);
+  const flow = page.locator(".onboarding-flow");
+  await expect.poll(() => flow.evaluate(el => el.getAnimations({ subtree: true }).length)).toBeGreaterThan(0);
+  const artBox = await art.boundingBox();
+  const startBox = await start.boundingBox();
+  expect(startBox!.y).toBeGreaterThan(artBox!.y + artBox!.height);
+  await page.screenshot({ path: "test-results/onboarding-hello.png" });
+  await page.getByRole("button", { name: "重播 hello 手写动画" }).click();
+  await expect(lastStroke).toHaveCSS("visibility", "hidden");
+  await start.click();
+  await expectTitleIcon(page, "import");
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(start).toBeVisible();
+});
+
+test("completion reveals unique benefits in sequence and keeps the default choice on return", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?onboarding");
+  await reachSites(page);
+  await page.getByRole("button", { name: "暂时跳过" }).click();
+  const preference = page.getByRole("radio", { name: "设为默认" });
+  await preference.check();
+  await page.getByRole("button", { name: "继续" }).click();
+  await page.mouse.move(0, 0);
+  const complete = page.locator(".onboarding-complete");
+  const title = complete.getByRole("heading", { name: "You're all set!" });
+  await expect(title).toBeFocused();
+  const benefits = complete.getByRole("listitem");
+  await expect(benefits).toHaveCount(7);
+  expect(new Set(await benefits.allTextContents()).size).toBe(7);
+  const icons = benefits.locator("svg[aria-hidden=true]");
+  expect(new Set(await icons.evaluateAll(nodes => nodes.map(node => node.getAttribute("class")))).size).toBe(7);
+  const delays = await complete.locator("li, button").evaluateAll(nodes => nodes.map(node => {
+    const style = getComputedStyle(node);
+    return style.animationName === "onboarding-rise" ? parseFloat(style.animationDelay) : 0;
+  }));
+  expect(delays.every((delay, i) => delay > (delays[i - 1] ?? 0))).toBe(true);
+  await expect(complete.getByRole("button", { name: "开始使用" })).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: "test-results/onboarding-complete.png" });
+  await page.keyboard.press("Escape");
+  await expect(preference).toBeChecked();
+  await page.keyboard.press("Enter");
+  await expect(title).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".sidebar")).toBeVisible();
+});
+
 test("space editor and search choices persist through reload and completion", async ({ page }) => {
   await page.goto("/?onboarding");
-  await expect(page.getByRole("heading", { name: "Rove", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "欢迎使用 Rove", exact: true })).toBeFocused();
   const shell = page.locator(".browser-shell");
+  const flow = page.locator(".onboarding-flow");
+  const initialFlow = await flow.evaluate(el => getComputedStyle(el).backgroundImage);
   const defaultColor = "rgb(212, 228, 251)";
   await expect(shell).toHaveCSS("background-color", defaultColor);
-  await page.screenshot({ path: "test-results/onboarding-hello.png", animations: "disabled" });
   await expect(page.locator(".sidebar")).toHaveCount(0);
   await page.keyboard.press("Control+t");
   await expect(page.getByRole("combobox")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(page.getByText("浏览器预览无法读取本机数据。请在 Rove 桌面版中导入。")).toBeVisible();
+  await expectTitleIcon(page, "import");
   await page.locator(".import-options summary").click();
   await expect(page.getByRole("button", { name: "导入密码文件…" })).toBeDisabled();
   await page.screenshot({ path: "test-results/onboarding-bring.png", animations: "disabled" });
   await page.getByRole("button", { name: "跳过", exact: true }).click();
   const editor = page.getByRole("region", { name: "编辑空间" });
+  await expectTitleIcon(page, "palette");
   await editor.getByRole("textbox", { name: "工作区名称" }).fill("我的空间");
   await editor.getByRole("button", { name: "选择图标", exact: true }).click();
   await page.getByRole("dialog", { name: "选择图标" }).getByRole("button", { name: "无图标", exact: true }).click();
@@ -102,6 +196,7 @@ test("space editor and search choices persist through reload and completion", as
   const swatch = editor.getByRole("button", { name: "深红", exact: true });
   await swatch.click();
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
+  await expect(flow).not.toHaveCSS("background-image", initialFlow);
   await expect(shell).toHaveCSS("background-image", /^linear-gradient\(/);
   await page.screenshot({ path: "test-results/onboarding-spaces.png", animations: "disabled" });
   const background = await shell.evaluate(el => getComputedStyle(el).backgroundImage);
@@ -114,9 +209,11 @@ test("space editor and search choices persist through reload and completion", as
   await page.getByRole("radio", { name: "Bing", exact: true }).check();
   await page.reload();
   await expect(page.getByRole("radio", { name: "Bing", exact: true })).toBeChecked();
+  await expectTitleIcon(page, "search");
   await page.screenshot({ path: "test-results/onboarding-search.png", animations: "disabled" });
   await page.getByRole("button", { name: "继续", exact: true }).click();
   const sites = page.getByRole("group", { name: "选择常用网站" });
+  await expectTitleIcon(page, "pin");
   for (const name of ["Gmail", "Calendar", "YouTube", "Drive", "Notion", "ChatGPT", "Claude", "Spotify", "GitHub"])
     await sites.getByRole("button", { name, exact: true }).click();
   await expect(page.getByText("最多置顶 8 个网站，请先取消一个已选网站。")).toBeVisible();
@@ -134,24 +231,12 @@ test("space editor and search choices persist through reload and completion", as
   await page.getByRole("button", { name: "继续", exact: true }).click();
   await expect(page.getByRole("button", { name: "暂时跳过", exact: true })).toHaveCount(0);
   await page.getByRole("radio", { name: "暂时不用", exact: true }).check();
+  await expectTitleIcon(page, "globe-check");
   await page.screenshot({ path: "test-results/onboarding-ready.png", animations: "disabled" });
-  await page.getByRole("button", { name: "开始浏览", exact: true }).click();
-  const greeting = page.locator(".onboarding-greeting");
-  const art = greeting.locator("svg");
-  const lastStroke = art.locator("path").last();
-  const continueBrowsing = greeting.getByRole("button", { name: "开始浏览", exact: true });
+  await page.getByRole("button", { name: "继续", exact: true }).click();
+  await page.getByRole("button", { name: "开始使用", exact: true }).click();
   await expect(shell).toHaveCSS("background-image", background);
-  await expect(art).toHaveCSS("stroke", "rgb(255, 255, 255)");
-  await expect(lastStroke).toHaveCSS("visibility", "hidden");
-  await expect(continueBrowsing).toBeVisible();
-  await expect(lastStroke).toHaveCSS("stroke-dashoffset", "0px");
-  await expect(page.locator(".sidebar")).toHaveCount(0);
-  await page.screenshot({ path: "test-results/onboarding-greeting.png" });
-  await greeting.getByRole("button", { name: "重播 hello 手写动画" }).click();
-  await expect(lastStroke).toHaveCSS("visibility", "hidden");
-  await expect(lastStroke).toHaveCSS("stroke-dashoffset", "0px");
-  await expect(continueBrowsing).toBeVisible();
-  await continueBrowsing.click();
+  await expect(page.locator(".onboarding")).toHaveCount(0);
   await expect(page.locator(".sidebar")).toBeVisible();
   await expect(page.locator(".favorites .favorite-tile")).toHaveCount(8);
   await page.reload();
@@ -169,6 +254,13 @@ test("skip discards uncommitted picks and small windows keep actions reachable",
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 480, height: 400 });
   await page.goto("/?onboarding");
+  const art = page.locator(".onboarding-greeting-art");
+  await expect(art).toBeInViewport({ ratio: 1 });
+  await expect(art.locator("path").last()).toHaveCSS("stroke-dashoffset", "0px");
+  await expect(page.getByRole("button", { name: "开始设置" })).toBeInViewport({ ratio: 1 });
+  expect(await page.locator(".onboarding-flow").evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.getByRole("button", { name: "重播 hello 手写动画" }).click();
+  await expect(art.locator("path").last()).toHaveCSS("stroke-dashoffset", "0px");
   await reachSites(page);
   await page.getByRole("button", { name: "GitHub", exact: true }).click();
   await page.getByRole("button", { name: "暂时跳过", exact: true }).click();
@@ -178,14 +270,12 @@ test("skip discards uncommitted picks and small windows keep actions reachable",
   await expect(page.locator(".onboarding")).toHaveJSProperty("scrollWidth", 480);
   await page.getByRole("button", { name: "继续", exact: true }).click();
   await page.getByRole("radio", { name: "暂时不用", exact: true }).check();
-  await page.getByRole("button", { name: "开始浏览", exact: true }).click();
-  const greeting = page.locator(".onboarding-greeting");
-  await expect(greeting.locator("svg")).toBeInViewport({ ratio: 1 });
-  await expect(greeting.locator("svg")).toHaveCSS("stroke", "rgb(255, 255, 255)");
-  await expect(greeting.locator("path").last()).toHaveCSS("stroke-dashoffset", "0px");
-  await greeting.getByRole("button", { name: "重播 hello 手写动画" }).click();
-  await expect(greeting.locator("path").last()).toHaveCSS("stroke-dashoffset", "0px");
-  await greeting.getByRole("button", { name: "开始浏览", exact: true }).click();
+  await page.getByRole("button", { name: "继续", exact: true }).click();
+  const finish = page.getByRole("button", { name: "开始使用", exact: true });
+  await expect(finish).toBeInViewport({ ratio: 1 });
+  expect(await page.locator(".onboarding-complete").evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.screenshot({ path: "test-results/onboarding-complete-small.png" });
+  await finish.click();
   await expect(page.locator(".sidebar")).toBeVisible();
   await expect(page.locator(".favorites .favorite-tile")).toHaveCount(0);
 });
@@ -199,7 +289,7 @@ test("existing sessions reopen the welcome without losing tabs or custom search"
   await page.getByRole("combobox", { name: "搜索引擎", exact: true }).selectOption("baidu");
   const originalTabs = await page.getByRole("tab").count();
   await page.getByRole("button", { name: "打开欢迎引导", exact: true }).click();
-  await page.getByRole("button", { name: "开始使用", exact: true }).click();
+  await page.getByRole("button", { name: "开始设置", exact: true }).click();
   await page.screenshot({ path: "test-results/onboarding-dark.png", animations: "disabled" });
   await page.getByRole("button", { name: "跳过", exact: true }).click();
   await page.getByRole("button", { name: "继续", exact: true }).click();
@@ -207,8 +297,11 @@ test("existing sessions reopen the welcome without losing tabs or custom search"
   await page.getByRole("button", { name: "继续", exact: true }).click();
   await page.getByRole("button", { name: "暂时跳过", exact: true }).click();
   await page.getByRole("radio", { name: "暂时不用", exact: true }).check();
-  await page.getByRole("button", { name: "开始浏览", exact: true }).click();
-  await page.locator(".onboarding-greeting").getByRole("button", { name: "开始浏览", exact: true }).click();
+  await page.getByRole("button", { name: "继续", exact: true }).click();
+  await page.mouse.move(0, 0);
+  await expect(page.locator(".onboarding-finish")).toHaveCSS("opacity", "1");
+  await page.screenshot({ path: "test-results/onboarding-complete-dark.png", animations: "disabled" });
+  await page.getByRole("button", { name: "开始使用", exact: true }).click();
   await expect(page.getByRole("tab")).toHaveCount(originalTabs);
   await expect(page.locator(".favorites .favorite-tile")).toHaveCount(8);
   await chooseBrowserMenuItem(page, "设置");

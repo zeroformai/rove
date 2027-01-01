@@ -119,7 +119,7 @@ async function navigate(path, host = '127.0.0.1') {
 
 try {
   await launch();
-  await ui.getByRole('button', { name: '开始使用', exact: true }).click();
+  await ui.getByRole('button', { name: '开始设置', exact: true }).click();
   await idle();
   const sources = await scan();
   const edgeId = sources.find(s => s.browser === 'Microsoft Edge').id;
@@ -174,8 +174,8 @@ try {
   await waitFor(() => ui.locator('.onboarding').getAttribute('data-step').then(step => step === 'sites'), 'site setup');
   await ui.getByRole('button', { name: '暂时跳过', exact: true }).click();
   await ui.getByRole('radio', { name: '暂时不用', exact: true }).check();
-  await ui.getByRole('button', { name: '开始浏览', exact: true }).click();
-  await ui.locator('.onboarding-greeting').getByRole('button', { name: '开始浏览', exact: true }).click();
+  await ui.getByRole('button', { name: '继续', exact: true }).click();
+  await ui.getByRole('button', { name: '开始使用', exact: true }).click();
   await ui.locator('.sidebar').waitFor();
   await send({ type: 'space', id: `import-${edgeId}` });
   await ui.locator('.space-name').filter({ hasText: '导入 · Microsoft Edge' }).waitFor();

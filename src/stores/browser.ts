@@ -489,20 +489,20 @@ export const useBrowser = defineStore("browser", () => {
   function scanImports() { importPhase.value = "checking"; if (native) send({ type: "importScan" }); }
   function runImport(request: ImportRequest) { importPhase.value = "importing"; if (native) send({ type: "importRun", request }); }
   function importPasswords() { importPhase.value = "importing"; if (native) send({ type: "importPasswords" }); }
-  const onboardingDefaultChoice = ref<boolean>();
-  const onboardingGreeting = computed(() => state.value.onboarding?.completed === true && onboardingDefaultChoice.value !== undefined);
-  const onboardingOpen = computed(() => state.value.onboarding?.completed === false || onboardingGreeting.value);
+  const onboardingOpen = computed(() => state.value.onboarding?.completed === false);
+  let openDefaultSettings = false;
   function finishOnboarding(makeDefault: boolean) {
-    onboardingDefaultChoice.value = makeDefault && native && !(defaultBrowser.value?.http && defaultBrowser.value?.https);
+    openDefaultSettings = makeDefault && native && !(defaultBrowser.value?.http && defaultBrowser.value?.https);
     send({ type: "onboardingAdvance", step: "ready" });
   }
-  function dismissOnboardingGreeting() {
-    const openSettings = onboardingDefaultChoice.value;
-    onboardingDefaultChoice.value = undefined;
-    if (openSettings) send({ type: "systemSettings" });
-  }
+  // Wait for the host to confirm completion before opening Windows Settings.
+  watch(() => state.value.onboarding?.completed, completed => {
+    if (!completed || !openDefaultSettings) return;
+    openDefaultSettings = false;
+    send({ type: "systemSettings" });
+  });
   watch(error, message => {
-    if (message && !state.value.onboarding?.completed) onboardingDefaultChoice.value = undefined;
+    if (message && onboardingOpen.value) openDefaultSettings = false;
   });
   function openOnboarding() {
     commandOpen.value = false; settingsOpen.value = false; deskOpen.value = false;
@@ -1377,7 +1377,7 @@ export const useBrowser = defineStore("browser", () => {
     agentActiveTab,
     importSources, importBusy, importPhase, scanImports, runImport, importPasswords, defaultBrowser, extensions, extensionBackground,
     extensionMenuAnchor, extensionView, pinnedExtensions, placeExtensionMenu, toggleExtensionMenu,
-    onboardingOpen, onboardingGreeting, openOnboarding, finishOnboarding, dismissOnboardingGreeting,
+    onboardingOpen, openOnboarding, finishOnboarding,
     native,
     linux,
     nativePopup,

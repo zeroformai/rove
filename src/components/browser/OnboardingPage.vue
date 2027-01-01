@@ -1,7 +1,19 @@
 <script setup lang="ts">
 // Welcome flow adapted from Zigzag, Copyright 2026 Zigao Wang, Apache-2.0.
 // Rove's split-panel onboarding reuses the live space editor and native settings.
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
+import ImportIcon from "kubai-icons-vue/icons/import";
+import Palette from "kubai-icons-vue/icons/palette";
+import Search from "kubai-icons-vue/icons/search";
+import Pin from "kubai-icons-vue/icons/pin";
+import GlobeCheck from "kubai-icons-vue/icons/globe-check";
+import Gauge from "kubai-icons-vue/line/icons/gauge";
+import MemoryStick from "kubai-icons-vue/line/icons/memory-stick";
+import TabGroup from "kubai-icons-vue/line/icons/app-windows";
+import Sliders from "kubai-icons-vue/line/icons/sliders";
+import Focus from "kubai-icons-vue/line/icons/focus";
+import Layers from "kubai-icons-vue/line/icons/layers";
+import Compass from "kubai-icons-vue/line/icons/compass";
 import { useBrowser } from "../../stores/browser";
 import { ONBOARDING_SITES, ONBOARDING_STEPS, otherFavorites, selectedSiteIds } from "../../lib/onboarding";
 import { MAX_FAVORITES } from "../../lib/favorites";
@@ -13,8 +25,26 @@ import DataImportPicker from "./DataImportPicker.vue";
 import SpaceEditor from "./SpaceEditor.vue";
 
 const b = useBrowser();
-const step = computed(() => b.state.onboarding?.step || "hello");
-const index = computed(() => ONBOARDING_STEPS.indexOf(step.value));
+// Keep the native flow on its last choice until the user starts browsing.
+const showCompletion = ref(false);
+const step = computed(() => showCompletion.value ? "complete" : b.state.onboarding?.step || "hello");
+const index = computed(() => step.value === "complete" ? ONBOARDING_STEPS.length : ONBOARDING_STEPS.indexOf(step.value));
+const backward = ref(false);
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const systemReduced = ref(reducedMotion.matches);
+function syncMotion() { systemReduced.value = reducedMotion.matches; }
+reducedMotion.addEventListener("change", syncMotion);
+onScopeDispose(() => reducedMotion.removeEventListener("change", syncMotion));
+const motion = computed(() => !systemReduced.value && !b.settings.reduceMotion && b.animationOn("onboarding"));
+const playingIcon = ref(false);
+watch([step, motion], ([page, enabled], _, cleanup) => {
+  playingIcon.value = false;
+  if (!enabled || page === "hello" || page === "complete") return;
+  // Start once the title is visible, then return Kubai to its resting pose.
+  const start = window.setTimeout(() => { playingIcon.value = true; }, 180);
+  const end = window.setTimeout(() => { playingIcon.value = false; }, 640);
+  cleanup(() => { clearTimeout(start); clearTimeout(end); });
+}, { immediate: true });
 const heading = ref<HTMLElement>();
 const picked = ref<string[]>(selectedSiteIds(b.state));
 const makeDefault = ref(false);
@@ -22,6 +52,7 @@ const limitNotice = ref("");
 const busy = ref(false);
 const importer = ref<InstanceType<typeof DataImportPicker>>();
 const remaining = computed(() => Math.max(0, MAX_FAVORITES - otherFavorites(b.state).length));
+const titleIcons = { bring: ImportIcon, spaces: Palette, search: Search, sites: Pin, ready: GlobeCheck };
 const titles = computed(() => ({
   hello: b.t("欢迎使用 Rove"), bring: b.t("把熟悉的内容\n带过来。"), spaces: b.t("你的空间，\n你的色彩。"),
   search: b.t("选择你的\n搜索引擎。"), sites: b.t("把常用的网站，\n放在手边。"), ready: b.t("将 Rove 设为\n默认浏览器？"),
@@ -36,9 +67,19 @@ const subtitles = computed(() => ({
 const engines = [
   { id: "google", title: "Google" }, { id: "bing", title: "Bing" }, { id: "duckDuckGo", title: "DuckDuckGo" },
 ];
-const primaryTitle = computed(() => step.value === "ready" ? b.t("开始浏览") : step.value === "bring" && importer.value?.canImport ? b.t("导入所选数据") : b.t("继续"));
+const benefits = [
+  { icon: Gauge, label: "更好的性能" },
+  { icon: MemoryStick, label: "更低的内存占用" },
+  { icon: TabGroup, label: "流畅的多标签管理" },
+  { icon: Sliders, label: "更高的自由度" },
+  { icon: Focus, label: "无干扰界面" },
+  { icon: Layers, label: "独立的工作空间" },
+  { icon: Compass, label: "回归浏览本身" },
+] as const;
+const primaryTitle = computed(() => step.value === "bring" && importer.value?.canImport ? b.t("导入所选数据") : b.t("继续"));
 const importing = computed(() => step.value === "bring" && b.importBusy && b.importPhase === "importing");
-watch(step, async () => {
+watch(index, async (current, previous) => {
+  backward.value = current < previous;
   busy.value = false; limitNotice.value = "";
   if (step.value === "sites") picked.value = selectedSiteIds(b.state);
   await nextTick(); heading.value?.focus({ preventScroll: true });
@@ -57,47 +98,76 @@ function advance(skip = false) {
   if (busy.value || b.importBusy) return;
   if (step.value === "bring" && !skip && importer.value?.canImport) { importer.value.run(); return; }
   busy.value = true;
-  if (step.value === "ready") b.finishOnboarding(!b.linux && makeDefault.value);
+  if (step.value === "ready") showCompletion.value = true;
+  else if (step.value === "complete") b.finishOnboarding(!b.linux && makeDefault.value);
   else b.send({ type: "onboardingAdvance", step: step.value, skip, sites: [...picked.value] });
   if (!b.native) busy.value = false;
 }
 function back() {
-  if (!busy.value && !b.importBusy && index.value > 0) b.send({ type: "onboardingBack", step: step.value });
+  if (busy.value || b.importBusy || index.value === 0) return;
+  if (step.value === "complete") showCompletion.value = false;
+  else b.send({ type: "onboardingBack", step: step.value });
 }
 function key(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return;
   const target = event.target as HTMLElement;
-  if (b.onboardingGreeting) {
-    if (event.key === "Escape" || (event.key === "Enter" && !target.closest("button"))) {
-      event.preventDefault();
-      b.dismissOnboardingGreeting();
-    }
-    return;
-  }
   if (target.closest('input, textarea, select, [contenteditable="true"], [role="slider"]')) return;
   if (event.key === "Escape" && index.value > 0) { event.preventDefault(); back(); }
   else if (event.key === "Enter" && !target.closest("button, a")) { event.preventDefault(); advance(); }
 }
 function focusHeading() { heading.value?.focus({ preventScroll: true }); }
+function retirePage(page: Element) {
+  // The outgoing page stays painted while the incoming one takes focus.
+  (page as HTMLElement).inert = true;
+  page.setAttribute("aria-hidden", "true");
+  page.querySelectorAll("#onboarding-title, #onboarding-subtitle").forEach(el => el.removeAttribute("id"));
+}
 onMounted(focusHeading);
 </script>
 
 <template>
-  <main class="onboarding" :data-step="b.onboardingGreeting ? 'complete' : step" :aria-label="b.t('Rove 欢迎引导')" @keydown="key">
-    <Transition name="onboarding-page" :css="!b.onboardingGreeting && b.animationOn('onboarding')" mode="out-in" @after-enter="focusHeading">
-      <OnboardingGreeting v-if="b.onboardingGreeting" key="complete" />
-      <section v-else-if="step === 'hello'" key="hello" class="onboarding-hello" aria-labelledby="onboarding-title">
-        <p class="onboarding-welcome">{{ b.t('欢迎来到你的新空间') }}</p>
-        <h1 id="onboarding-title" ref="heading" class="onboarding-wordmark" tabindex="-1">Rove</h1>
-        <p class="onboarding-hello-note">{{ b.t('少一点纷扰，多一点自由。') }}</p>
-        <button class="onboarding-primary onboarding-primary-light onboarding-start" :disabled="busy" @click="advance()">{{ b.t('开始使用') }} <Icon name="arrow" :size="18" /></button>
+  <div class="onboarding-flow" :class="{ moving: motion, finished: showCompletion }" aria-hidden="true">
+    <div class="onboarding-finish-background"></div>
+  </div>
+  <main class="onboarding" :class="{ backward }" :data-step="step" :aria-label="b.t('Rove 欢迎引导')" @keydown="key">
+    <Transition name="onboarding-page" :css="motion" :duration="{ enter: 340, leave: 160 }" @before-leave="retirePage">
+      <section v-if="step === 'hello'" key="hello" class="onboarding-hello" aria-labelledby="onboarding-title">
+        <h1 id="onboarding-title" ref="heading" class="sr-only" tabindex="-1">{{ titles.hello }}</h1>
+        <OnboardingGreeting />
+        <button class="onboarding-primary onboarding-start" :disabled="busy" @click="advance()">{{ b.t('开始设置') }} <Icon name="arrow" :size="18" /></button>
+        <p v-if="b.error" class="onboarding-error" role="alert">{{ b.message(b.error) }}</p>
+      </section>
+      <section v-else-if="step === 'complete'" key="complete" class="onboarding-complete" :class="{ reveal: motion }" aria-labelledby="onboarding-title">
+        <h1 id="onboarding-title" ref="heading" tabindex="-1" lang="en">
+          <svg viewBox="0 0 36 28" fill="none" aria-hidden="true">
+            <path d="M3 14 12.5 23.5 33 3" stroke="currentColor" stroke-width="4" stroke-linecap="round" pathLength="1" />
+          </svg>
+          You're all set!
+        </h1>
+        <h2>{{ b.t('现在您有了：') }}</h2>
+        <ul>
+          <li v-for="(benefit, i) in benefits" :key="benefit.label" :style="{ '--order': i }">
+            <component :is="benefit.icon" size="1.4em" trigger="none" aria-hidden="true" />
+            {{ b.t(benefit.label) }}
+          </li>
+        </ul>
+        <button class="onboarding-finish" :style="{ '--order': benefits.length }" :disabled="busy" @click="advance()">
+          {{ b.t('开始使用') }}
+          <svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 10.5Q8 13 19 12" opacity=".5" />
+            <path d="M19 12h11M19 3q5 5 11 9-6 4-11 9" />
+          </svg>
+        </button>
         <p v-if="b.error" class="onboarding-error" role="alert">{{ b.message(b.error) }}</p>
       </section>
       <section v-else :key="step" class="onboarding-step" aria-labelledby="onboarding-title" aria-describedby="onboarding-subtitle">
         <div class="onboarding-copy">
           <button class="onboarding-back" :disabled="busy || b.importBusy" @click="back"><Icon name="back" :size="18" />{{ b.t('返回') }}</button>
           <div class="onboarding-introduction">
-            <h1 id="onboarding-title" ref="heading" tabindex="-1">{{ titles[step] }}</h1>
+            <h1 id="onboarding-title" ref="heading" tabindex="-1">
+              <component :is="titleIcons[step]" size="1.4em" color="var(--onboard-accent)" trigger="none" :hover="playingIcon" aria-hidden="true" />
+              <span>{{ titles[step] }}</span>
+            </h1>
             <p id="onboarding-subtitle" class="onboarding-subtitle">{{ subtitles[step] }}</p>
           </div>
           <footer class="onboarding-footer">
@@ -145,7 +215,7 @@ onMounted(focusHeading);
               <label class="onboarding-choice" :class="{ selected: makeDefault }"><input v-model="makeDefault" type="radio" name="make-default" :value="true" :aria-label="b.t('设为默认')" /><span><strong>{{ b.t('是的，') }}</strong>{{ b.t('将 Rove 设为默认。') }}</span></label>
               <label class="onboarding-choice" :class="{ selected: !makeDefault }"><input v-model="makeDefault" type="radio" name="make-default" :value="false" :aria-label="b.t('暂时不用')" /><span><strong>{{ b.t('暂时不用，') }}</strong>{{ b.t('我想先探索一下。') }}</span></label>
             </div>
-            <p v-if="!b.linux" class="onboarding-ready-note">{{ !b.native ? b.t('当前为界面预览，不会更改系统默认浏览器。') : b.defaultBrowser?.http && b.defaultBrowser?.https ? b.t('Rove 已是默认浏览器。') : makeDefault ? b.t('点击“开始浏览”后，在 Windows 设置中选择 Rove。') : b.t('你可以稍后在设置中更改默认浏览器。') }}</p>
+            <p v-if="!b.linux" class="onboarding-ready-note">{{ !b.native ? b.t('当前为界面预览，不会更改系统默认浏览器。') : b.defaultBrowser?.http && b.defaultBrowser?.https ? b.t('Rove 已是默认浏览器。') : makeDefault ? b.t('点击“开始使用”后，在 Windows 设置中选择 Rove。') : b.t('你可以稍后在设置中更改默认浏览器。') }}</p>
           </div>
         </div>
       </section>

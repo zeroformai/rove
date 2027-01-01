@@ -10,6 +10,7 @@ export default defineConfig({
     watch: {
       ignored: [
         "**/native/**",
+        "**/release/**",
         "**/.reference/**",
         "**/.local/**",
         "**/licenses/**",
