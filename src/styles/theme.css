@@ -835,28 +835,31 @@ kbd {
     --space-list-blur-height: 40px;
     --space-list-fade-height: 18px;
     padding-top: 0;
-    /* Fade clipped cards into the sidebar backdrop as they reach the top. */
-    mask-image: linear-gradient(transparent, #000 var(--space-list-fade-height));
-    mask-size: 100% calc(100% + var(--space-list-fade-height));
+    /* Move the top mask and resize the bottom one so their fades run independently. */
+    --space-list-mask-size: 100% calc(100% + var(--space-list-fade-height));
+    mask-image:
+      linear-gradient(transparent, #000 var(--space-list-fade-height)),
+      linear-gradient(to top, transparent, #000 var(--space-list-fade-height));
+    mask-composite: intersect;
+    mask-size: var(--space-list-mask-size), var(--space-list-mask-size);
     mask-repeat: no-repeat;
-    mask-position: left bottom;
-    animation: space-list-fade linear both;
+    mask-position: left bottom, left top;
+    animation: space-list-fade-top linear both, space-list-fade-bottom linear both;
     animation-timeline: scroll(self block);
-    animation-range: 0px var(--sidebar-list-inset);
+    animation-range: 0px var(--sidebar-list-inset), calc(100% - var(--sidebar-list-inset)) 100%;
   }
-  .space-list::before {
+  .space-list::before,
+  .space-list::after {
     content: "";
     display: block;
     position: sticky;
-    top: 0;
     z-index: 1;
     height: var(--space-list-blur-height);
-    /* Keep the original spacing before the first row. */
-    margin-bottom: calc(var(--sidebar-list-inset) - var(--space-list-blur-height));
     pointer-events: none;
     opacity: 0;
     backdrop-filter: blur(6px);
     mask-image: linear-gradient(
+      var(--blur-direction),
       #000,
       rgb(0 0 0 / 90%) 20%,
       rgb(0 0 0 / 65%) 40%,
@@ -866,10 +869,25 @@ kbd {
     );
     animation: space-list-blur linear both;
     animation-timeline: scroll();
+  }
+  .space-list::before {
+    top: 0;
+    margin-bottom: calc(var(--sidebar-list-inset) - var(--space-list-blur-height));
+    --blur-direction: to bottom;
     animation-range: 0px var(--space-list-blur-height);
   }
-  @keyframes space-list-fade {
-    to { mask-position: left top; }
+  .space-list::after {
+    bottom: 0;
+    margin-top: calc(-1 * var(--space-list-blur-height));
+    --blur-direction: to top;
+    animation-direction: reverse;
+    animation-range: calc(100% - var(--space-list-blur-height)) 100%;
+  }
+  @keyframes space-list-fade-top {
+    to { mask-position: left top, left top; }
+  }
+  @keyframes space-list-fade-bottom {
+    from { mask-size: var(--space-list-mask-size), 100% 100%; }
   }
   @keyframes space-list-blur {
     from { opacity: 0; }

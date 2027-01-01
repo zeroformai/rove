@@ -492,6 +492,7 @@ body > .tab-drag-folder { padding: 0 3px; }
 :root[data-animations-off~="tooltip"] :is(.app-tooltip-enter-active, .app-tooltip-leave-active) { transition: none; }
 :root[data-animations-off~="spaceScroll"] .space-list,
 :root[data-animations-off~="spaceScroll"] .space-list::before,
+:root[data-animations-off~="spaceScroll"] .space-list::after,
 :root[data-animations-off~="folderEditor"] .pin-folder-editor,
 :root[data-animations-off~="addressLoading"] .address-loading::after,
 :root[data-animations-off~="tabLoading"] .loading .tab-picture,

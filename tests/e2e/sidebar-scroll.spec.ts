@@ -18,7 +18,7 @@ test("sidebar scrollbar stays hidden until the list scrolls", async ({
   await expect(list).not.toHaveClass(/scrolling/, { timeout: 2500 });
 });
 
-test("the tab list softens its top edge with scroll depth while the ambient bar fades", async ({
+test("the tab list softens both edges with scroll depth while the ambient bar fades", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 480, height: 400 });
@@ -34,23 +34,34 @@ test("the tab list softens its top edge with scroll depth while the ambient bar 
       list.evaluate((element) => element.scrollHeight > element.clientHeight),
     )
     .toBe(true);
-  const blurOpacity = () =>
+  const topBlur = () =>
     list.evaluate((element) => Number(getComputedStyle(element, "::before").opacity));
-  await expect.poll(blurOpacity).toBe(0);
-  await expect(list).toHaveCSS("mask-position", "0% 100%");
+  const bottomBlur = () =>
+    list.evaluate((element) => Number(getComputedStyle(element, "::after").opacity));
+  await expect.poll(topBlur).toBe(0);
+  await expect.poll(bottomBlur).toBe(1);
+  await expect(list).toHaveCSS("mask-position", "0% 100%, 0% 0%");
+  await expect(list).toHaveCSS("mask-size", /, 100% 100%$/);
   await list.hover();
   await page.mouse.wheel(0, 120);
   await expect(list).toHaveClass(/scrolling/);
-  await expect.poll(blurOpacity).toBe(1);
-  await expect(list).toHaveCSS("mask-position", "0% 0%");
+  await expect.poll(topBlur).toBe(1);
+  await expect(list).toHaveCSS("mask-position", "0% 0%, 0% 0%");
   await expect(list).not.toHaveClass(/scrolling/, { timeout: 2500 });
-  await expect.poll(blurOpacity).toBe(1);
+  await expect.poll(topBlur).toBe(1);
 
   await list.evaluate((element) => { element.scrollTop = 20; });
-  await expect.poll(blurOpacity).toBeCloseTo(0.5);
+  await expect.poll(topBlur).toBeCloseTo(0.5);
   await page.mouse.wheel(0, -120);
-  await expect.poll(blurOpacity).toBe(0);
-  await expect(list).toHaveCSS("mask-position", "0% 100%");
+  await expect.poll(topBlur).toBe(0);
+  await expect(list).toHaveCSS("mask-position", "0% 100%, 0% 0%");
+
+  await list.evaluate((element) => { element.scrollTop = element.scrollHeight - element.clientHeight - 20; });
+  await expect.poll(bottomBlur).toBeCloseTo(0.5);
+  await list.evaluate((element) => { element.scrollTop = element.scrollHeight; });
+  await expect.poll(bottomBlur).toBe(0);
+  await expect.poll(topBlur).toBe(1);
+  await expect(list).toHaveCSS("mask-size", /, 100% calc\(100% \+ 18px\)$/);
 });
 
 test("library scroll areas use the ambient sidebar scrollbar", async ({ page }) => {
