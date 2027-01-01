@@ -67,10 +67,13 @@ function tiltTreasures(event: PointerEvent) {
     </button>
     <div v-if="!b.inPrivate && b.state.spaces.length > 1" class="space-indicators"
       role="radiogroup" :aria-label="b.t('工作区切换')">
-      <input v-for="space in b.state.spaces" :key="space.id" class="space-dot"
-        type="radio" name="active-space" :value="space.id" :checked="space.id === b.state.activeSpace"
-        :title="space.name" :aria-label="space.name" :disabled="b.spaceFormOpen"
-        @change="b.send({ type: 'space', id: space.id })" />
+      <label v-for="space in b.state.spaces" :key="space.id" class="space-switch" :class="{ 'has-icon': space.icon }">
+        <input class="space-dot"
+          type="radio" name="active-space" :value="space.id" :checked="space.id === b.state.activeSpace"
+          :title="space.name" :aria-label="space.name" :disabled="b.spaceFormOpen"
+          @change="b.send({ type: 'space', id: space.id })" />
+        <SpaceGlyph v-if="space.icon" :icon="space.icon" :size="15" class="space-dot-icon" aria-hidden="true" />
+      </label>
     </div>
     <button v-if="!b.inPrivate"
       class="icon-button sidebar-action"
@@ -94,11 +97,22 @@ function tiltTreasures(event: PointerEvent) {
   display: flex;
   justify-content: center;
 }
-.space-dot {
-  appearance: none;
+.space-switch {
+  position: relative;
   flex: 0 1 33px;
   min-width: 0;
   height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+}
+.space-dot {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   margin: 0;
   padding: 0;
   display: flex;
@@ -119,8 +133,20 @@ function tiltTreasures(event: PointerEvent) {
 .space-dot:checked::before,
 .space-dot:enabled:is(:hover, :focus-visible)::before { opacity: 1; }
 .space-dot:enabled:is(:hover, :focus-visible) { color: var(--ink); }
+.space-switch.has-icon .space-dot::before { display: none; }
+.space-dot-icon {
+  width: 15px;
+  height: 15px;
+  max-width: 100%;
+  pointer-events: none;
+  opacity: .66;
+}
+.space-dot-icon.space-emoji { font-size: min(12px, 70cqw); }
+.space-dot:checked + .space-dot-icon,
+.space-dot:enabled:is(:hover, :focus-visible) + .space-dot-icon { opacity: 1; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-reduce-motion="true"], [data-animations-off~="spaceSwitch"]) .space-dot::before {
+  :root:not([data-reduce-motion="true"], [data-animations-off~="spaceSwitch"]) .space-dot::before,
+  :root:not([data-reduce-motion="true"], [data-animations-off~="spaceSwitch"]) .space-dot-icon {
     transition: opacity var(--motion-selection) var(--ease-out);
   }
 }
