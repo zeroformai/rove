@@ -27,6 +27,60 @@
   width: clamp(28px, 6vw, 40px);
 }
 .horizontal-tabs > .titlebar .titlebar-actions { flex: none; }
+
+/* Keep the frame stationary while the two strips trade edges. */
+:root.tab-layout-motion { view-transition-name: none; }
+.tab-layout-motion .browser-shell > .titlebar { view-transition-name: tab-top; }
+.tab-layout-motion .sidebar-track:not([inert]),
+.tab-layout-motion .reveal-sidebar { view-transition-name: tab-side; }
+.tab-layout-motion .sidebar-right :is(.sidebar-track:not([inert]), .reveal-sidebar) {
+  view-transition-name: tab-right;
+}
+.tab-layout-motion .page-area {
+  view-transition-name: tab-page;
+  transition: none;
+}
+/* Move the columns independently so their text doesn't crossfade or scale
+   with the entire window. A split can contain two settings pages. */
+.tab-layout-motion .page-area:not(.split) .settings-navigation { view-transition-name: tab-nav; }
+.tab-layout-motion .page-area:not(.split) .settings-main { view-transition-name: tab-content; }
+.tab-layout-motion::view-transition { pointer-events: none; }
+.tab-layout-motion::view-transition-group(*) {
+  animation-duration: var(--motion-space);
+  animation-timing-function: var(--ease-out);
+}
+.tab-layout-motion::view-transition-group(tab-page) { z-index: 1; }
+.tab-layout-motion::view-transition-group(tab-nav),
+.tab-layout-motion::view-transition-group(tab-content) { z-index: 2; }
+.tab-layout-motion::view-transition-old(tab-nav),
+.tab-layout-motion::view-transition-old(tab-content),
+.tab-layout-motion::view-transition-old(tab-page) { display: none; }
+.tab-layout-motion::view-transition-new(tab-nav),
+.tab-layout-motion::view-transition-new(tab-content),
+.tab-layout-motion::view-transition-new(tab-page) {
+  animation: none;
+  height: 100%;
+}
+.tab-layout-motion::view-transition-group(tab-top) { --strip-offset: 0 -100%; }
+.tab-layout-motion::view-transition-group(tab-side) { --strip-offset: -100% 0; }
+.tab-layout-motion::view-transition-group(tab-right) { --strip-offset: 100% 0; }
+.tab-layout-motion::view-transition-old(tab-top),
+.tab-layout-motion::view-transition-old(tab-right),
+.tab-layout-motion::view-transition-old(tab-side) {
+  animation: tab-strip-exit var(--motion-slide) var(--ease-out) both;
+}
+.tab-layout-motion::view-transition-new(tab-top),
+.tab-layout-motion::view-transition-new(tab-right),
+.tab-layout-motion::view-transition-new(tab-side) {
+  animation: tab-strip-enter var(--motion-space) var(--ease-out) both;
+}
+@keyframes tab-strip-enter {
+  from { opacity: 0; translate: var(--strip-offset); }
+}
+@keyframes tab-strip-exit {
+  to { opacity: 0; translate: var(--strip-offset); }
+}
+
 .horizontal-bar {
   app-region: no-drag;
   min-width: 0;

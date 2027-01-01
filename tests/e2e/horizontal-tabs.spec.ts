@@ -18,6 +18,69 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
+test("layout motion follows the sidebar edge and can reverse before it settles", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => localStorage.setItem("rove:sidebar-right", "true"));
+  await page.reload();
+  await chooseBrowserMenuItem(page, "设置");
+  await page.getByRole("button", { name: "外观", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "水平标签页", exact: true });
+  const { forward, reverse, reads } = await toggle.evaluate(async button => {
+    const icons = () => Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>(".favorites img"),
+      image => image.decode()));
+    await icons();
+    let reads = 0;
+    const read = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof read>) {
+      if (args[2] === 16 && args[3] === 16) reads++;
+      return read.apply(this, args);
+    };
+    const start = document.startViewTransition.bind(document);
+    let transition: ViewTransition;
+    document.startViewTransition = options => transition = start(options);
+    async function switchTabs() {
+      (button as HTMLElement).click();
+      await transition.ready;
+      return document.getAnimations().map(a => (a.effect as KeyframeEffect).pseudoElement);
+    }
+    const forward = await switchTabs();
+    const reverse = await switchTabs();
+    await transition!.finished;
+    await icons();
+    return { forward, reverse, reads };
+  });
+  expect(reads).toBe(0);
+  expect(forward).toEqual(expect.arrayContaining([
+    "::view-transition-old(tab-right)", "::view-transition-new(tab-top)", "::view-transition-group(tab-page)",
+  ]));
+  expect(reverse).toEqual(expect.arrayContaining([
+    "::view-transition-old(tab-top)", "::view-transition-new(tab-right)", "::view-transition-group(tab-page)",
+  ]));
+  await expect(toggle).not.toBeChecked();
+  await expect(page.locator(".sidebar-right .sidebar-track")).toBeVisible();
+  await expect(page.locator(".tab-layout-motion")).toHaveCount(0);
+});
+
+test("layout switches immediately with reduced motion or the individual effect disabled", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await chooseBrowserMenuItem(page, "设置");
+  await page.getByRole("button", { name: "外观", exact: true }).click();
+  const toggle = page.getByRole("switch", { name: "水平标签页", exact: true });
+  const immediate = () => toggle.evaluate(button => {
+    (button as HTMLElement).click();
+    return !document.documentElement.classList.contains("tab-layout-motion");
+  });
+  expect(await immediate()).toBe(true);
+  await expect(toggle).toBeChecked();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const search = page.getByRole("searchbox", { name: "查找设置" });
+  await search.fill("水平与垂直标签页切换");
+  await page.getByRole("switch", { name: "水平与垂直标签页切换" }).click();
+  await search.clear();
+  expect(await immediate()).toBe(true);
+  await expect(toggle).not.toBeChecked();
+});
+
 test("appearance switches layout in place, persists and restores the sidebar and Library", async ({ page }) => {
   await chooseBrowserMenuItem(page, "设置");
   await page.getByRole("button", { name: "外观", exact: true }).click();

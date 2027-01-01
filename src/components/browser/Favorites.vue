@@ -1,3 +1,9 @@
+<script lang="ts">
+// The two tab layouts mount separate grids. Reuse sampled icon colors so
+// switching layouts doesn't synchronously read every favicon back from the GPU.
+const palettes = shallowReactive(new Map<string, string[]>());
+</script>
+
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
 import { useBrowser } from "../../stores/browser";
@@ -32,10 +38,9 @@ const favicon = (f: Favorite) => {
 const partner = (f: Favorite) => f.splitWith ? b.favoriteById.get(f.splitWith) : undefined;
 const chosen = (f: Favorite) => !!b.active?.bookmarkId && (b.active.bookmarkId === f.id || b.active.bookmarkId === f.splitWith);
 const iconSources = computed(() => new Set(b.state.favorites.map(favicon)));
-const palettes = shallowReactive(new Map<string, string[]>());
 watch(iconSources, sources => {
   for (const src of palettes.keys()) if (!sources.has(src)) palettes.delete(src);
-});
+}, { immediate: true });
 function sampleIcon(event: Event) {
   const image = event.target;
   if (!(image instanceof HTMLImageElement)) return;

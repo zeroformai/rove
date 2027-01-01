@@ -275,6 +275,7 @@ export const english: Readonly<Record<string, string>> = {
   "外观": "Appearance",
   "选择浏览器界面的浅色或深色外观。": "Choose a light or dark appearance for the browser.",
   "侧边栏设置": "Sidebar settings",
+  "水平与垂直标签页切换": "Switch between horizontal and vertical tabs",
   "水平标签页": "Horizontal tabs",
   "向左滚动": "Scroll left",
   "向右滚动": "Scroll right",

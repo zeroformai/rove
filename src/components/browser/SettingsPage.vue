@@ -45,6 +45,7 @@ import SpaceLookEditor from "./SpaceLookEditor.vue";
 import { commandLook, committed, frameOf, lookOf, openDraft, type LookFields } from "../../lib/space-look";
 import { animationGroups, animationIds, type AnimationId } from "../../lib/animations";
 import { paneDirection } from "../../lib/page-motion";
+import { useTabLayoutTransition } from "../../lib/tab-layout-transition";
 import { permissionBehavior, permissions, sitePermissionOrder, type PermissionKind } from "../../lib/permissions";
 import SettingsAbout from "./SettingsAbout.vue";
 import SettingsAiAgent from "./SettingsAiAgent.vue";
@@ -822,6 +823,7 @@ function update(key: keyof Settings, value: unknown) {
   notice.value = "";
   b.send({ type: "settingsUpdate", settings: { ...b.settings, [key]: value } });
 }
+const switchLayout = useTabLayoutTransition(b, () => update("horizontalTabs", !b.settings.horizontalTabs));
 function jumpToMotionGroup(event: Event) {
   const select = event.target as HTMLSelectElement;
   const group = scroll.value?.querySelector<HTMLElement>(`[data-motion-group="${select.value}"]`);
@@ -835,6 +837,8 @@ function setAnimations(enabled?: boolean) {
 function toggle(row: Row) {
   if (row.animation) {
     update("animationOverrides", { ...b.settings.animationOverrides, [row.animation]: !b.animationOn(row.animation) });
+  } else if (row.setting === "horizontalTabs") {
+    switchLayout();
   } else if (row.setting) update(row.setting, !value(row));
 }
 function value(row: Row) {

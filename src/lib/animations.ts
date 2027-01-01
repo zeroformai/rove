@@ -18,6 +18,7 @@ export const animationGroups = [
     ["spaceIcons", "工作区图标与选择器动画"],
   ]],
   ["标签页与拖放", [
+    ["tabLayout", "水平与垂直标签页切换"],
     ["tabSwitch", "切换标签页"],
     ["tabEnter", "标签页插入"],
     ["tabLeave", "标签页移除"],
