@@ -4,7 +4,7 @@
       "tag_name": "v0.2.0-beta4",
       "draft": false,
       "prerelease": true,
-      "body": "# Rove 0.2.0-beta4\n\nRove 0.2.0 的第四个预发布版加入了水平标签页。新用户可以在欢迎引导中选择布局，已有用户可以在「设置 → 外观」中开启「水平标签页」。\n\n## 水平标签页\n\n- 水平布局会把标签页移到窗口顶部，隐藏侧边栏和资料库，为网页留出更多横向空间。切回垂直布局即可恢复资料库。\n- 顶部标签栏保留工作区、常用网站和标签分组。可以拖动标签调整顺序，标签过多时可用滚轮或两侧箭头浏览。\n- 水平标签页仍在测试中，选项旁标有 BETA。默认布局仍为垂直标签页。\n\n## 欢迎引导\n\n- 新增手写欢迎动画和完成设置后的过渡动画。选择空间外观后，可以对照示意图选择标签页布局。\n- 返回上一步或重启 Rove 后仍会保留选择。常用网站的提示会随布局变化。\n\n## 浏览体验\n\n- 工具提示现在可以显示在网页上方，同时保留网页焦点。支持快捷键的操作会在提示中显示对应按键。\n- 改进了窗口启动、网页加载停滞时的恢复和滑动返回手势，重新设计了 Windows 网页错误提示页。\n- MCP 连接状态现在会显示辅助程序版本。自动化操作会拒绝与隐藏的内嵌框架交互。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」选择 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta4-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta4-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta4-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\r\n",
+      "body": "# Rove 0.2.0-beta4\n\nRove 0.2.0 的第四个预发布版加入了水平标签页。新用户可以在欢迎引导中选择布局，已有用户可以在「设置 → 外观」中开启「水平标签页」。\n\n## 水平标签页\n\n- 水平布局会把标签页移到窗口顶部，隐藏侧边栏和资料库，为网页留出更多横向空间。切回垂直布局即可恢复资料库。\n- 顶部标签栏保留工作区、常用网站和标签分组。可以拖动标签调整顺序，标签过多时可用滚轮或两侧箭头浏览。\n- 水平标签页仍在测试中，选项旁标有 BETA。默认布局仍为垂直标签页。\n\n## 欢迎引导\n\n- 新增手写欢迎动画和完成设置后的过渡动画。选择空间外观后，可以对照示意图选择标签页布局。\n- 返回上一步或重启 Rove 后仍会保留选择。常用网站的提示会随布局变化。\n\n## 浏览体验\n\n- 工具提示现在可以显示在网页上方，同时保留网页焦点。支持快捷键的操作会在提示中显示对应按键。\n- 改进了窗口启动、网页加载停滞时的恢复和滑动返回手势，重新设计了 Windows 网页错误提示页。\n- MCP 连接状态现在会显示辅助程序版本。自动化操作会拒绝与隐藏的内嵌框架交互。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」选择 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta4-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta4-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta4-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\r\n\n\n",
       "assets": [
         {
           "name": "Rove-0.2.0-beta4-linux-x64.tar.gz",
@@ -19,12 +19,14 @@
         {
           "name": "Rove-0.2.0-beta4-windows-x64-setup.exe",
           "digest": "sha256:316d0ea6fe2ba425c6532cd5855179c4d284b2385b15d1831749a959a2a9765c",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-windows-x64-setup.exe"
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-windows-x64-setup.exe",
+          "drive_url": "https://drive.google.com/open?id=1atlYcAb03HhQ1tf5f_vGjXBM8RPnpLkj"
         },
         {
           "name": "Rove-0.2.0-beta4-windows-x64.zip",
           "digest": "sha256:1255be4fce9c60cb1f528343f1242d81daec65c041f95dcf7f3af449dce7545a",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-windows-x64.zip"
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-windows-x64.zip",
+          "drive_url": "https://drive.google.com/open?id=1H2yO8J5mv0HoQRaw4S5Mmop3le6ptp2H"
         },
         {
           "name": "SHA256SUMS.txt",
