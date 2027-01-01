@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { TAB_PREVIEW } from "../../lib/tab-preview";
 import { tooltipParts } from "../../lib/tooltip";
 import { useBrowser } from "../../stores/browser";
 
@@ -38,7 +39,8 @@ function clearShowTimer() {
 
 function findTarget(node: EventTarget | null) {
   if (!(node instanceof Element)) return;
-  const element = node.closest("[data-tooltip]");
+  // A nested action (such as closing a tab) must not inherit the row's tooltip.
+  const element = node.closest("[data-tooltip], button");
   if (!element?.getAttribute("data-tooltip")?.trim()) return;
   return element;
 }
@@ -46,11 +48,9 @@ function findTarget(node: EventTarget | null) {
 function updateTooltip() {
   const text = target?.getAttribute("data-tooltip");
   if (!target?.isConnected || !text?.trim()) return deactivate();
+  if (target.hasAttribute("data-tooltip-overflow") && target.scrollWidth <= target.clientWidth) return deactivate();
   const { left, top, bottom, width } = target.getBoundingClientRect();
-  // Full-height dividers have no free space above or below their bounds.
-  const divider = target.matches(".sidebar-resize-handle, .split-divider");
-  const rect = divider ? { left, width, top: pointerY, bottom: pointerY } : { left, width, top, bottom };
-  local.value = { text, rect };
+  local.value = { text, rect: { left, width, top, bottom } };
   sender?.postMessage(local.value);
 }
 
@@ -120,11 +120,13 @@ function activate(element: Element) {
   deactivate();
   target = element;
   observe(element);
+  // A preview clears the row tooltip when it opens. Give it time to do so.
+  const delay = element.matches(".tab-row, .favorite-open") ? TAB_PREVIEW.delay + 50 : SHOW_DELAY;
   showTimer = window.setTimeout(() => {
     showTimer = undefined;
     if (target !== element || suppressed || !element.isConnected) return;
     updateTooltip();
-  }, SHOW_DELAY);
+  }, delay);
 }
 
 function onPointerOver(event: PointerEvent) {
@@ -136,10 +138,7 @@ function onPointerOver(event: PointerEvent) {
 }
 
 function onPointerOut(event: PointerEvent) {
-  if (!target) return;
-  const next = event.relatedTarget;
-  if (next instanceof Node && target.contains(next)) return;
-  deactivate();
+  if (target && findTarget(event.relatedTarget) !== target) deactivate();
 }
 
 function onPointerMove(event: PointerEvent) {

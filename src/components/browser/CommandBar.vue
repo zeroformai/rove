@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
           </span>
           <span v-if="hinted" class="command-hint">Search {{ hinted.name }} <kbd>Tab</kbd></span>
           <button v-else-if="editingAddress" type="button" class="icon-button command-close"
-            :aria-label="b.t('关闭')" data-tooltip="Esc" @click="b.commandOpen = false">
+            :aria-label="b.t('关闭')" @click="b.commandOpen = false">
             <Icon name="close" :size="17" />
           </button>
           <kbd v-else>Esc</kbd>

@@ -166,5 +166,5 @@ onBeforeUnmount(() => {
 <template>
   <div ref="handleElement" class="sidebar-resize-handle" role="separator" :aria-label="b.t('调整侧栏宽度')" aria-orientation="vertical"
     :aria-valuemin="MIN_SIDEBAR_WIDTH" :aria-valuemax="maximum" :aria-valuenow="width" :aria-valuetext="b.t('{width} 像素', { width })"
-    tabindex="0" :data-tooltip="b.t('拖动调整侧栏宽度，双击恢复默认')" @pointerdown="resize" @dblclick.prevent="reset" @keydown="key" />
+    tabindex="0" :aria-description="b.t('拖动调整侧栏宽度，双击恢复默认')" @pointerdown="resize" @dblclick.prevent="reset" @keydown="key" />
 </template>

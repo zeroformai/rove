@@ -81,6 +81,7 @@ watch(() => b.previewPresentedTicket, (value) => {
 
 function rowOf(target: EventTarget | null): HTMLElement | undefined {
   if (!(target instanceof Element)) return;
+  if (target.closest(".tab-close, .tab-audio, .favorite-close")) return;
   return target.closest<HTMLElement>(":is(.sidebar, .horizontal-bar) :is(.tab-row, .favorite-tile)") || undefined;
 }
 function idOf(row: HTMLElement) { return row.dataset.bookmarkId || row.dataset.tabId; }

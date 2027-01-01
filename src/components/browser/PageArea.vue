@@ -406,7 +406,7 @@ function resize(e: PointerEvent) {
         aria-orientation="vertical"
         :aria-valuenow="Math.round(ratio * 100)"
         tabindex="0"
-        :data-tooltip="b.t('拖动调整比例，单击显示分屏操作')"
+        :aria-description="b.t('拖动调整比例，单击显示分屏操作')"
         @keydown.enter.prevent="toggleSplitControls"
         @keydown.space.prevent="toggleSplitControls"
         @pointerdown="resize"

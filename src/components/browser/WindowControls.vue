@@ -220,15 +220,15 @@ onBeforeUnmount(() => {
     <div class="titlebar-actions">
       <PinnedExtensions v-if="!b.settings.horizontalTabs && (!split || !b.state.sidebarCollapsed)" />
       <div ref="buttons" class="window-controls" :class="{ 'caption-motion': !reduceMotion, 'web-caption': librarySlide }">
-        <button :aria-label="b.t('最小化')" :data-tooltip="b.t('最小化')"
+        <button :aria-label="b.t('最小化')"
           @click="b.send({ type: 'window', action: 'minimize' })">
           <Icon name="minimize" :size="20" />
         </button>
-        <button ref="maximize" :aria-label="b.t('最大化或还原')" :data-tooltip="b.t('最大化或还原')"
+        <button ref="maximize" :aria-label="b.t('最大化或还原')"
           @click="b.send({ type: 'window', action: 'maximize' })">
           <Icon name="maximize" :size="20" :class="{ 'caption-restore': b.windowMaximized }" />
         </button>
-        <button class="window-close" :aria-label="b.t('关闭窗口')" :data-tooltip="b.t('关闭窗口')"
+        <button class="window-close" :aria-label="b.t('关闭窗口')"
           @click="b.send({ type: 'window', action: 'close' })">
           <Icon name="close" :size="20" />
         </button>

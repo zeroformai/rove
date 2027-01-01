@@ -92,7 +92,7 @@ watch(() => b.downloadsOpen, async (open) => {
                 <button ref="clear" role="menuitem" :disabled="!clearable" @click="act('clearFinished'); more?.focus()"><Icon name="trash" :size="15" />{{ b.t('清除已结束的下载') }}</button>
               </div>
             </div>
-            <button class="download-action" :aria-label="b.t('关闭下载面板')" :data-tooltip="b.t('关闭')" @click="close"><Icon name="close" :size="16" /></button>
+            <button class="download-action" :aria-label="b.t('关闭下载面板')" @click="close"><Icon name="close" :size="16" /></button>
           </div>
         </header>
         <div v-if="searching" class="downloads-search">

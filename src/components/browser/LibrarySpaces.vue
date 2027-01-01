@@ -165,10 +165,10 @@ function scroll(event: WheelEvent) {
             <button v-else class="space-tab" :data-page="item.id" :data-parent="item.folderId"
               :class="{ 'space-source': lifted?.row && lifted.key === item.id,
                 'space-gap': lifted?.row && lifted.key === item.id && (lifted.space !== space.id || !!lifted.row.tab.bookmarkId !== (index === 0)) }"
-              :data-tooltip="(item.row.panes ?? [item.row.tab]).map(title).join('  |  ')"
               @pointerdown="press($event, space.id, item.row)" @click="select(item.id, item.row)">
               <span class="space-pane" v-for="tab in item.row.panes ?? [item.row.tab]" :key="tab.id">
-                <Favicon :url="tab.url" :favicon="tab.favicon" /><span>{{ title(tab) }}</span>
+                <Favicon :url="tab.url" :favicon="tab.favicon" />
+                <span :data-tooltip="title(tab)" data-tooltip-overflow>{{ title(tab) }}</span>
               </span>
             </button>
           </template>

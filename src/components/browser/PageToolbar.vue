@@ -173,8 +173,7 @@ const pressIcon = useNavigationPress(reducedMotion);
       </button>
     </nav>
     <div class="address-bar" data-window-control>
-      <button class="address-field" :aria-label="b.t('搜索或输入地址')"
-        :data-tooltip="pane ? undefined : b.shortcutTitle(b.t('搜索或输入地址'), 'address')" @click="b.openCommand('edit', pane?.id)">
+      <button class="address-field" :aria-label="b.t('搜索或输入地址')" @click="b.openCommand('edit', pane?.id)">
         <span :key="id" class="address-loading" :class="{ 'is-loading': tab?.loading }" aria-hidden="true" />
         <Transition :key="id + '|' + tab?.url" name="address-swap" :css="!calm && b.animationOn('toast')">
           <span v-if="copied" class="address-copy" role="status">

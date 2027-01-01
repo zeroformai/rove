@@ -74,11 +74,11 @@ function openMenu(event: MouseEvent, id?: string) {
           'pin-folder-active': folder.collapsed && containsActive(folder),
           'pin-folder-drop': drag?.state.value?.intoFolder === folder.id,
         }" :data-pin-folder-header="folder.id" @contextmenu.prevent.stop="openMenu($event, folder.id)">
-          <button type="button" class="pin-folder-toggle" :aria-expanded="!folder.collapsed" :data-tooltip="folder.name"
+          <button type="button" class="pin-folder-toggle" :aria-expanded="!folder.collapsed"
             :aria-description="folder.collapsed && containsActive(folder) ? b.t('包含当前网页') : undefined" @click="toggle(folder)">
             <PinFolderIcon :data-color="folder.color ?? 'default'"
               :style="{ '--folder-color': folder.color && folder.color !== 'default' ? PIN_FOLDER_COLORS[folder.color].fill : undefined }" />
-            <span>{{ folder.name }}</span>
+            <span :data-tooltip="folder.name" data-tooltip-overflow>{{ folder.name }}</span>
           </button>
           <button v-if="!b.settings.horizontalTabs" type="button" class="pin-folder-action pin-folder-more" :aria-label="b.t('{name}的文件夹操作', { name: folder.name })"
             aria-haspopup="menu" :data-tooltip="b.t('文件夹操作')" @click="openMenu($event, folder.id)">

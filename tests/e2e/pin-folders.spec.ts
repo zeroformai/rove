@@ -15,6 +15,17 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/");
 });
 
+test("only truncated folder names need a tooltip", async ({ page }) => {
+  const short = await createFolder(page, "项目");
+  const name = "长文件夹名称".repeat(8);
+  const long = await createFolder(page, name);
+  await short.locator("span").hover();
+  await page.waitForTimeout(600);
+  await expect(page.locator(".app-tooltip")).toHaveCount(0);
+  await long.locator("span").hover();
+  await expect(page.locator(".app-tooltip")).toHaveText(name);
+});
+
 test("folders accept a drop while collapsed and can be renamed or dissolved without losing pins", async ({ page }) => {
   await page.getByRole("button", { name: "新建文件夹", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "新建文件夹" });

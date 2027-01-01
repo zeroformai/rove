@@ -1,6 +1,38 @@
 import { expect, test } from "@playwright/test";
 import type { LayerRect } from "../../src/lib/popup-layer";
 
+test("tab previews replace URL bubbles and stay off nested actions", async ({ page }) => {
+  await page.route("**/favicon.ico", route => route.abort());
+  await page.goto("/");
+  const row = page.locator('.tab-row[data-tab-id="start"]');
+  const bubble = page.locator(".app-tooltip");
+  await expect(row).not.toHaveAttribute("data-tooltip");
+  await page.locator(".address-field").click();
+  await page.getByRole("combobox").fill("https://example.org/");
+  await page.keyboard.press("Enter");
+  await expect(row).toHaveAttribute("data-tooltip", "https://example.org/");
+  const pin = page.locator('.pinned-tabs [data-bookmark-id="pin-wiki"]');
+  await pin.click();
+  await row.hover();
+  // The first thing to appear should be the preview, even briefly.
+  expect(await page.locator('[role="tooltip"]').first().getAttribute("id")).toBe("tab-hover-preview");
+  await expect(page.locator("#tab-hover-preview")).toContainText("example.org");
+  await expect(bubble).toHaveCount(0);
+  await row.locator(".tab-close").hover();
+  await page.waitForTimeout(750);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  await row.click();
+  await page.mouse.move(800, 400);
+  await row.hover();
+  await expect(bubble).toHaveText("https://example.org/");
+  await row.locator(".tab-close").hover();
+  await expect(bubble).toHaveCount(0);
+  await pin.hover();
+  await pin.locator(".tab-close").hover();
+  await expect(bubble).toHaveText("卸载网页（保留固定项）");
+});
+
 test("sidebar tooltips span the native page edge in the popup without taking focus", async ({ page, context }) => {
   const popup = await context.newPage();
   const layers: { abovePeek: LayerRect[]; focus: boolean; tooltipOnly: boolean }[] = [];

@@ -48,8 +48,7 @@ onBeforeUnmount(pause);
         :aria-label="b.t('复制网页截图')" @click="act('copy')"><Icon name="copy" :size="14" /></button>
       <button class="icon-button" type="button" :data-tooltip="b.t('保存网页截图…')"
         :aria-label="b.t('保存网页截图…')" @click="act('save')"><Icon name="savePage" :size="14" /></button>
-      <button class="icon-button" type="button" :data-tooltip="b.t('关闭截图预览')"
-        :aria-label="b.t('关闭截图预览')" @click="act('dismiss')"><Icon name="close" :size="14" /></button>
+      <button class="icon-button" type="button" :aria-label="b.t('关闭截图预览')" @click="act('dismiss')"><Icon name="close" :size="14" /></button>
     </div>
   </section>
 </template>

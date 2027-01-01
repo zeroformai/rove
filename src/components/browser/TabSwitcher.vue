@@ -62,7 +62,6 @@ watch([panel, selected], ([element]) => {
         role="option"
         tabindex="-1"
         :aria-selected="card.id === selected"
-        :data-tooltip="card.title"
         @click="b.switchTab({ action: 'commit', id: card.id })"
       >
         <span class="tab-switcher-picture" aria-hidden="true">
@@ -72,7 +71,7 @@ watch([panel, selected], ([element]) => {
             <Favicon v-else :url="tab.url" :favicon="tab.favicon" />
           </span>
         </span>
-        <span class="tab-switcher-title">{{ card.title }}</span>
+        <span class="tab-switcher-title" :data-tooltip="card.title" data-tooltip-overflow>{{ card.title }}</span>
       </button>
     </div>
   </div>

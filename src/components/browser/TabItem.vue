@@ -23,7 +23,7 @@ const labels = computed(() => (props.panes ?? [props.tab]).map((tab) => {
     away,
     closeLabel: away ? b.t("返回固定网址") : tab.bookmarkId ? b.t("卸载") : b.t("关闭"),
     title: tabDisplayTitle(tab, b.language),
-    tooltip: sleeping ? `${b.t("已休眠以节省内存")} · ${tab.url}` : tab.url,
+    tooltip: [sleeping && b.t("已休眠以节省内存"), tab.url !== "era://newtab" && tab.url].filter(Boolean).join(" · "),
     sleeping,
     audio: Boolean(b.audio[tab.id] || tab.muted),
     permission: b.permissionTabs.has(tab.id),
@@ -35,8 +35,8 @@ const selected = computed(() => labels.value.some(({ tab }) => tab.id === b.stat
 const sleeping = computed(() => labels.value.some((label) => label.sleeping));
 const title = computed(() => labels.value.map((label) => label.title).join(" / "));
 const rowTitle = computed(() => props.panes
-  ? labels.value.map((label) => `${label.title} · ${label.tooltip}`).join("\n")
-  : labels.value[0].tooltip);
+  ? labels.value.map(({ title, tooltip }) => tooltip ? `${title} · ${tooltip}` : title).join("\n")
+  : labels.value[0].tooltip || undefined);
 function unload(tab: Tab) {
   b.send(tab.bookmarkId ? { type: "bookmarkUnload", id: tab.bookmarkId } : { type: "close", id: tab.id });
 }
@@ -107,7 +107,7 @@ function activate() {
         <button
           class="tab-close"
           :aria-label="`${label.closeLabel} ${label.title}`"
-          :data-tooltip="label.away ? label.closeLabel : label.tab.bookmarkId ? b.t('卸载网页（保留固定项）') : b.t('关闭 {name}', { name: label.title })"
+          :data-tooltip="label.away ? label.closeLabel : label.tab.bookmarkId ? b.t('卸载网页（保留固定项）') : undefined"
           :disabled="label.tab.unloaded"
           @click.stop="close(label)"
         >
