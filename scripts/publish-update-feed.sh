@@ -5,8 +5,15 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 gh api "repos/$GH_REPO/releases?per_page=20" > "$tmp/preview.json"
+if ! gh api "repos/$GH_REPO/releases/tags/canary" > "$tmp/canary.json" 2>"$tmp/error"; then
+  if ! grep -qF '(HTTP 404)' "$tmp/error"; then
+    cat "$tmp/error" >&2
+    exit 1
+  fi
+  echo null > "$tmp/canary.json"
+fi
 
-jq -n --slurpfile preview "$tmp/preview.json" '
+jq -n --slurpfile preview "$tmp/preview.json" --slurpfile canary "$tmp/canary.json" '
   def preview_drive:
     ((.body // "") | split("\n")
       | map(select(startswith("<!-- rove-preview-drive: ") and endswith(" -->")))
@@ -35,7 +42,9 @@ jq -n --slurpfile preview "$tmp/preview.json" '
       | select(.draft == false and .tag_name != "canary")
       | release
       | preview_drive
-      | .body = ((.body // "") | split("\n") | map(select(startswith("<!-- rove-preview-drive: ") | not)) | join("\n") | .[:1024])]
+      | .body = ((.body // "") | split("\n") | map(select(startswith("<!-- rove-preview-drive: ") | not)) | join("\n") | .[:1024])],
+    canary: ($canary[0]
+      | if .tag_name == "canary" and .draft == false and .prerelease == true then release else null end)
   }
 ' > "$tmp/updates.json"
 
