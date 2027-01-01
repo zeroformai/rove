@@ -21,6 +21,9 @@ variables:
 frontend:
   stage: verify
   image: node:22-bookworm
+  tags:
+    - linux
+    - docker
   interruptible: true
   cache:
     key:
@@ -133,25 +136,28 @@ windows-installer:
   timeout: 90 minutes
   interruptible: true
   cache:
-    key: windows-x64-msvc-rust-${CI_COMMIT_REF_SLUG}
+    key: windows-x64-msvc-rust-v2-${CI_COMMIT_REF_SLUG}
     fallback_keys:
-      - windows-x64-msvc-rust-${CI_DEFAULT_BRANCH}
+      - windows-x64-msvc-rust-v2-${CI_DEFAULT_BRANCH}
     paths:
       - native/target/x86_64-pc-windows-msvc/release/deps/
       - native/target/x86_64-pc-windows-msvc/release/build/
       - native/target/x86_64-pc-windows-msvc/release/.fingerprint/
-      - native/target/x86_64-pc-windows-msvc/release/incremental/
       - native/target/x86_64-pc-windows-msvc/release/rove.exe
       - native/target/x86_64-pc-windows-msvc/release/rove.pdb
       - native/target/x86_64-pc-windows-msvc/release/rove.d
   variables:
     CARGO_TERM_COLOR: always
-    CARGO_INCREMENTAL: "1"
+    CARGO_INCREMENTAL: "0"
+    GIT_CLEAN_FLAGS: "-ffdx -e native/target/"
     RUSTFLAGS: "-C target-feature=+crt-static"
   before_script:
     - |
       $ErrorActionPreference = 'Stop'
       $ProgressPreference = 'SilentlyContinue'
+      # Old Cargo incremental output uses paths beyond MAX_PATH on Windows;
+      # delete it with Git's long-path support before it breaks workspace cleanup.
+      & git -c core.longPaths=true clean -ffdx -- native/target/x86_64-pc-windows-msvc/release/incremental
       [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
       # Load the shell's own hashing and archive commands even when module discovery fails.
       Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1')
