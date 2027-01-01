@@ -25,9 +25,6 @@
     .backdrop { position:absolute; inset:0; border-radius:8px; background:white }
     .step { position:relative; color:#586171; overflow:hidden; overflow-wrap:anywhere; unicode-bidi:plaintext;
       display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; mask-size:250% 100% }
-    main[data-pressed="true"] svg { transform:scale(.84) }
-    svg { transition:transform 105ms cubic-bezier(.23,1,.32,1) }
-    @media (prefers-reduced-motion:reduce) { svg { transition:none } }
   `);
   root.adoptedStyleSheets = [sheet];
   const make = (tag, parent) => parent.appendChild(document.createElement(tag));
@@ -70,22 +67,25 @@
     labels.style.left = (x + 28 + w < innerWidth ? 22 : Math.max(6 - x, -w - 8)) + "px";
     labels.style.top = (y + 26 + h < innerHeight ? 20 : Math.max(6 - y, -h - 8)) + "px";
   }
-  function press(down) {
-    if (!host.isConnected) return;
-    cursor.dataset.pressed = down ? "true" : "false";
+  // Page pointer events also come from the user. Only Agent commands signal a press.
+  let pressing;
+  function press(id, count = 1) {
+    if (id !== scope || !host.isConnected || reduce || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    pressing?.cancel();
+    pressing = svg.animate([
+      { transform: "scale(1)", easing: "cubic-bezier(.23,1,.32,1)" },
+      { transform: "scale(.84)", easing: "cubic-bezier(.23,1,.32,1)" },
+      { transform: "scale(1)" },
+    ], { duration: 210, iterations: count });
   }
-  const onPointerDown = event => { if (event.isPrimary && event.button === 0) press(true); };
-  const onPointerUp = () => press(false);
   function close(id = scope) {
     if (id !== scope) return;
+    pressing?.cancel();
     fade?.cancel();
     resize?.cancel();
     clearTimeout(timer);
     window.removeEventListener("resize", place);
     window.removeEventListener("pagehide", onHide);
-    document.removeEventListener("pointerdown", onPointerDown, true);
-    document.removeEventListener("pointerup", onPointerUp, true);
-    document.removeEventListener("pointercancel", onPointerUp, true);
     host.remove();
     delete globalThis.__roveActivity;
   }
@@ -196,9 +196,6 @@
   }
   window.addEventListener("resize", place);
   window.addEventListener("pagehide", onHide);
-  document.addEventListener("pointerdown", onPointerDown, true);
-  document.addEventListener("pointerup", onPointerUp, true);
-  document.addEventListener("pointercancel", onPointerUp, true);
   globalThis.__roveActivity = { update, close, move, press, pauseForCapture };
   update(scope, activity);
 }

@@ -237,6 +237,7 @@
     if (!params.points.every(([x, y]) => x >= 0 && x < viewportWidth && y >= 0 && y < viewportHeight)) {
       return error("pointer_outside_viewport");
     }
+    if (params.pressCount) globalThis.__roveActivity?.press(params.scope, params.pressCount);
     return { result: {} };
   }
   if (params.op === "key" && params.element == null) {
@@ -294,6 +295,7 @@
     }
     return { result: { nativeInput: true } };
   } else if (params.op === "click") {
+    globalThis.__roveActivity?.press(params.scope);
     HTMLElement.prototype.click.call(element);
   } else if (params.op === "select") {
     return selectOptions(entry);

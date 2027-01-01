@@ -2,12 +2,9 @@ import { expect, test } from "@playwright/test";
 import { readFileSync } from "node:fs";
 
 const overlay = readFileSync("native/src/agent-overlay.js", "utf8");
+const agentPage = readFileSync("native/src/agent-page.js", "utf8");
 
-test("MCP cursor follows an eased arc without intercepting page input", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.setContent(`<style>button {position:fixed;inset:0;width:100%;height:100%}
-    input {position:fixed;top:80%;left:80%}</style>
-    <button onclick="this.textContent='clicked'">Page</button><input>`);
+test.beforeEach(async ({ page }) => {
   // Capture the closed shadow root inside this isolated test fixture only.
   await page.evaluate(() => {
     const attach = Element.prototype.attachShadow;
@@ -15,6 +12,50 @@ test("MCP cursor follows an eased arc without intercepting page input", async ({
       return (window as any).root = attach.call(this, init);
     };
   });
+});
+
+test("only Agent presses animate the MCP cursor", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setContent('<button onclick="this.nextElementSibling.value++">Count</button><output>0</output>');
+  await page.evaluate(`(${overlay})({scope:"test", activity:{agent:"Agent", action:"Click"}})`);
+  // Inspect the animation in the same task so a slow test runner can't miss it.
+  const run = (params: object) => page.evaluate(`(async () => {
+    const response = await (${agentPage})({
+      scope:"test", snapshot:"snapshot", url:location.href, expires:Date.now()+10000, ...${JSON.stringify(params)}
+    });
+    if (response.error) throw new Error(response.error);
+    return root.querySelector("svg").getAnimations().map(a => a.effect.getTiming().iterations);
+  })()`);
+  await run({ op: "snapshot", offset: 0 });
+  expect(await run({ op: "click", element: 1, prepare: true })).toEqual([]);
+  const idle = () => page.evaluate(() => {
+    const arrow = (window as any).root.querySelector("svg");
+    return getComputedStyle(arrow).transform === "none" && !arrow.getAnimations().length;
+  });
+  // Click at the Agent's exact position, between preparation and commit.
+  await page.locator("button").hover();
+  await page.mouse.down();
+  expect(await idle()).toBe(true);
+  await page.mouse.up();
+  await expect(page.locator("output")).toHaveText("1");
+  expect(await idle()).toBe(true);
+
+  expect(await run({ op: "click", element: 1 })).toEqual([1]);
+  await expect(page.locator("output")).toHaveText("2");
+  await expect.poll(idle).toBe(true);
+  expect(await run({ op: "pointer", points: [[10, 10]], pressCount: 0 })).toEqual([]);
+  expect(await run({ op: "pointer", points: [[10, 10]], pressCount: 2 })).toEqual([2]);
+  await expect.poll(idle).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await run({ op: "click", element: 1 })).toEqual([]);
+  await expect(page.locator("output")).toHaveText("3");
+});
+
+test("MCP cursor follows an eased arc without intercepting page input", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setContent(`<style>button {position:fixed;inset:0;width:100%;height:100%}
+    input {position:fixed;top:80%;left:80%}</style>
+    <button onclick="this.textContent='clicked'">Page</button><input>`);
   const show = (action: string) => page.evaluate(`(${overlay})({
     scope:"test", activity:{agent:"ChatGPT", action:${JSON.stringify(action)}}, language:"zh-CN"
   })`);

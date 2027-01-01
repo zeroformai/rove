@@ -1,6 +1,6 @@
 //! Fixed Agent operations on the selected browser document.
 use crate::{
-    agent_bridge::{PageCommand, Response},
+    agent_bridge::{PageCommand, PointerButton, PointerEvent, Response},
     agent_frames::{Frame, Frames},
     agent_input::Input,
     web_script::{self, FrameTarget, Guard, Reply},
@@ -326,9 +326,15 @@ fn parameters(command: PageCommand) -> Result<Operation, &'static str> {
             snapshot, event, ..
         } => {
             let snapshot = Uuid::parse_str(&snapshot).map_err(|_| "invalid_element")?;
+            let press_count = match event {
+                PointerEvent::Click { button: PointerButton::Left, .. } | PointerEvent::Drag { .. } => 1,
+                PointerEvent::DoubleClick { .. } => 2,
+                _ => 0,
+            };
             let (input, points) = Input::pointer(event)?;
             return Ok(Operation::Script {
-                params: json!({"op": "pointer", "snapshot": snapshot.to_string(), "points": points}),
+                params: json!({"op": "pointer", "snapshot": snapshot.to_string(),
+                    "points": points, "pressCount": press_count}),
                 input: Some(Rc::new(input)),
             });
         }
