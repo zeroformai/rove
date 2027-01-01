@@ -25,6 +25,8 @@
   --accent: oklch(0.55 0.1 var(--frame-h));
   --chosen: color-mix(in srgb, var(--accent) 18%, transparent);
   --control: #fff;
+  --kbd-bg: oklch(94% 0.001 286.375);
+  --kbd-fg: oklch(0.5517 0.0138 285.94);
   --peek-scrim: rgb(0 0 0 / 0.2);
 }
 :root[data-color="sky"] {
@@ -74,6 +76,8 @@
   --panel-shadow: rgb(0 0 0/0.4);
   --shadow: rgb(0 0 0/0.28);
   --control: #343437;
+  --kbd-bg: oklch(27.4% 0.006 286.033);
+  --kbd-fg: oklch(70.5% 0.015 286.067);
   --peek-scrim: rgb(0 0 0 / 0.42);
   --accent: oklch(0.76 0.095 var(--frame-h));
 }
@@ -155,10 +159,22 @@ svg {
   background: var(--hover);
 }
 kbd {
-  font: inherit;
-  font-size: 11px;
-  color: var(--tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--kbd-bg);
+  color: var(--kbd-fg);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  text-align: center;
   white-space: nowrap;
+  word-spacing: -0.25rem;
 }
 /* Typed stops let WAAPI interpolate gradients, including their alpha. */
 @property --frame-gradient-start {
@@ -1713,11 +1729,6 @@ html[data-reduce-motion="true"] .find-leave-active .find-bar-surface { animation
 .command-input input:focus-visible {
   outline: none;
 }
-.command-input kbd {
-  border: 1px solid var(--separator);
-  border-radius: 4px;
-  padding: 1px 4px;
-}
 .command-results {
   --result-padding: 6px;
   padding: var(--result-padding);
@@ -1767,14 +1778,6 @@ html[data-reduce-motion="true"] .find-leave-active .find-bar-surface { animation
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.result-action kbd {
-  height: 18px;
-  min-width: 21px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  display: grid;
-  place-items: center;
 }
 .menu-scrim,
 .settings-scrim {
@@ -1838,7 +1841,6 @@ html[data-reduce-motion="true"] .find-leave-active .find-bar-surface { animation
 .page-context-menu { --context-menu-width: 300px; }
 .page-context-menu:focus { outline: none; }
 .page-menu-label { flex: 1; min-width: 0; }
-.page-context-menu kbd { color: var(--quiet); font: inherit; font-size: 11px; white-space: nowrap; }
 .page-menu-chevron { rotate: -90deg; }
 @keyframes context-menu-appear { from { opacity: 0; } }
 html[data-reduce-motion="true"] .context-menu { animation: none; }

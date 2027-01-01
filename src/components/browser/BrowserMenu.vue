@@ -252,12 +252,12 @@ html[data-popup="true"] .browser-menu-layer:not(.toolbar-menu-leave-active) { po
   white-space: nowrap;
 }
 .browser-menu button > :is(svg, kbd, small, .space-emoji) { flex-shrink: 0; }
-.browser-menu button kbd, .browser-menu button small, .browser-menu-label {
+.browser-menu button small, .browser-menu-label {
   color: var(--quiet);
   font-size: 11px;
   white-space: nowrap;
 }
-.browser-menu button kbd { font-family: inherit; font-variant-numeric: tabular-nums; }
+.browser-menu button kbd { font-variant-numeric: tabular-nums; }
 .browser-menu button[aria-current] { color: var(--ink); font-weight: 600; }
 .browser-menu button[aria-current] > svg:last-child { color: var(--accent); }
 .browser-menu-label { padding: 4px 8px 2px; }

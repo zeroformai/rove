@@ -585,17 +585,15 @@
 }
 .setting-shortcut {
   flex-shrink: 0;
-  border-radius: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--edge);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: min(100px, 100%);
   max-width: 100%;
-  overflow-wrap: anywhere;
-  background: var(--control);
-}
-.setting-shortcut kbd {
-  font-family: inherit;
-  font-size: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
 }
 .setting-shortcut.recording {
   outline: 2px solid var(--accent);

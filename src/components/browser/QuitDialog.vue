@@ -58,6 +58,8 @@ onBeforeUnmount(() => dialog.value?.close());
   background: rgb(0 0 0 / 0.32);
 }
 .quit-dialog {
+  --kbd-bg: oklch(27.4% 0.006 286.033);
+  --kbd-fg: oklch(70.5% 0.015 286.067);
   color-scheme: dark;
   width: min(440px, calc(100vw - 40px));
   max-width: none;
@@ -115,16 +117,8 @@ onBeforeUnmount(() => dialog.value?.close());
 .quit-actions button:focus-visible { outline: 2px solid #ffb3c0; outline-offset: 3px; }
 .quit-actions button:active { transform: scale(0.97); background: #383838; }
 .quit-actions .quit-confirm:active { background: #ed8798; }
-.quit-actions kbd {
-  padding: 2px 5px;
-  border: 1px solid rgb(255 255 255 / 0.06);
-  border-radius: 6px;
-  color: #c4c4c4;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-.quit-confirm kbd { background: rgb(255 255 255 / 0.07); color: #642f38; }
+.quit-actions kbd { background: rgb(255 255 255 / 0.14); }
+.quit-confirm kbd { background: rgb(23 18 20 / 0.1); color: rgb(23 18 20 / 0.64); }
 @media (hover: hover) and (pointer: fine) {
   .quit-actions button:hover { background: #353535; }
   .quit-actions .quit-confirm:hover { background: #ffabb8; }

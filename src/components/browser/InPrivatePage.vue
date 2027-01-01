@@ -28,6 +28,8 @@ const props = defineProps<{ tabId?: string }>();
 
 <style scoped>
 .private-page {
+  --kbd-bg: oklch(27.4% 0.006 286.033);
+  --kbd-fg: oklch(70.5% 0.015 286.067);
   container-type: inline-size;
   display: grid;
   height: 100%;
@@ -56,7 +58,7 @@ button {
 }
 button:hover { border-color: #888896; }
 button:focus-visible { outline: 2px solid #c5c5ff; outline-offset: 3px; }
-kbd { margin-left: auto; font: inherit; font-size: 12px; color: #b9b9c4; }
+kbd { margin-left: auto; }
 ul { display: grid; gap: 14px; padding: 0 8px; text-align: left; }
 li { display: grid; grid-template-columns: 16px 1fr; gap: 12px; }
 li svg { margin-top: 3px; color: #c5c5ff; }

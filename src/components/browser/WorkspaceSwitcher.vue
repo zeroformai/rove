@@ -178,14 +178,10 @@ function tiltTreasures(event: PointerEvent) {
   position: absolute;
   right: 0;
   bottom: -1px;
-  min-width: 12px;
-  text-align: center;
-  border: 1px solid var(--separator);
-  border-radius: 4px;
-  background: var(--surface);
-  font: inherit;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 5px;
   font-size: 10px;
-  font-weight: 600;
-  line-height: 12px;
 }
 </style>
