@@ -36,7 +36,8 @@ function enterBrowser(root: HTMLElement, slide: boolean, animations: Animation[]
     });
   }
   const sidebarItems = sidebar ? visible(
-    ".sidebar :is(.titlebar-identity, .split-sidebar-top, .space-name, .favorite-tile, .now-playing-stack, .update-notice), " +
+    ".sidebar :is(.titlebar-identity, .split-sidebar-top) > button, " +
+    ".sidebar :is(.space-name, .favorite-tile, .now-playing-stack, .update-notice), " +
     ".space-list:not([inert]) :is(.section-label, .pin-folder-header, .new-tab, .tab-row), " +
     ".workspace-switcher :is(.sidebar-action, .space-switch)",
   ) : visible(".reveal-sidebar");
@@ -48,9 +49,9 @@ function enterBrowser(root: HTMLElement, slide: boolean, animations: Animation[]
     animations.push(animation);
     return animation;
   }
-  function pop(items: ReturnType<typeof visible>, start: number, interval: number) {
+  function pop(items: ReturnType<typeof visible>, start: number, interval: number, maxStagger = 240) {
     // Bound the stagger even for restored workspaces with many tabs.
-    const step = Math.min(interval, 240 / Math.max(1, items.length - 1));
+    const step = Math.min(interval, maxStagger / Math.max(1, items.length - 1));
     items.forEach(({ el, small }, i) => {
       play(el, [
         { opacity: 0, scale: small ? ".48" : ".84", translate: "0 6px" },
@@ -75,9 +76,10 @@ function enterBrowser(root: HTMLElement, slide: boolean, animations: Animation[]
     play(sidebar, [{ translate: `${side} 0` }, { translate: "0 0" }], 510, 30);
   }
   for (const toolbar of toolbars) play(toolbar, [{ opacity: 0 }, { opacity: 1 }], 255, 145);
-  pop(sidebarItems, 115, 36);
-  pop(toolbarItems, 185, 44);
-  pop(homeItems, 365, 36);
+  const springStart = 235;
+  pop(sidebarItems, springStart, 100, 1400);
+  pop(toolbarItems, springStart + 70, 44);
+  pop(homeItems, springStart + 250, 36);
   return fade;
 }
 

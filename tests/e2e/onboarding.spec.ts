@@ -250,7 +250,7 @@ test("sidebar and home items spring in, resizing settles the browser without exp
   await expect(page.getByRole("button", { name: "跳过", exact: true })).toBeVisible();
   const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), ONBOARDING_PREVIEW_KEY);
   state.onboarding.step = "ready";
-  state.favorites = [{ id: "github", title: "GitHub", url: "https://github.com" }];
+  state.favorites = ["github", "google", "youtube"].map(id => ({ id, title: id, url: `https://${id}.com` }));
   for (const collapsed of [false, true]) {
     state.sidebarCollapsed = collapsed;
     await page.evaluate(([key, value]) => localStorage.setItem(key, value), [ONBOARDING_PREVIEW_KEY, JSON.stringify(state)]);
@@ -263,14 +263,25 @@ test("sidebar and home items spring in, resizing settles the browser without exp
       await new Promise(requestAnimationFrame);
       const animations = (selector: string) => document.querySelector(selector)!.getAnimations();
       const slide = animations(".sidebar").flatMap(a => (a.effect as KeyframeEffect).getKeyframes()).find(k => k.translate);
-      const springs = [...document.querySelectorAll(".favorite-tile, .nt-home .nt-widget")].filter(el =>
-        el.getAnimations().some(a => (a.effect as KeyframeEffect).getKeyframes().some(k => k.scale)));
-      return { from: slide?.translate, tiles: springs.filter(el => el.matches(".favorite-tile")).length,
-        widgets: springs.filter(el => el.matches(".nt-widget")).length };
+      const springDelay = (el: Element) => el.getAnimations().find(a =>
+        (a.effect as KeyframeEffect).getKeyframes().some(k => k.scale))?.effect?.getTiming().delay;
+      const items = document.querySelectorAll(
+        ".sidebar .browser-menu-trigger, .sidebar .space-name, .sidebar .favorite-tile, " +
+        ".space-list:not([inert]) :is(.section-label, .new-tab, .tab-row), .workspace-switcher :is(.sidebar-action, .space-switch)",
+      );
+      return { from: slide?.translate, delays: [...items].map(springDelay),
+        tiles: [...document.querySelectorAll(".sidebar .favorite-tile")].filter(el => springDelay(el) !== undefined).length,
+        widgets: [...document.querySelectorAll(".nt-home .nt-widget")].filter(el => springDelay(el) !== undefined).length };
     });
     if (collapsed) expect(entry.from).toBeUndefined();
-    else expect(entry.from).toMatch(/^-100%/);
-    expect(entry.tiles).toBe(collapsed ? 0 : 1);
+    else {
+      expect(entry.from).toMatch(/^-100%/);
+      expect(entry.delays[0]).toBeGreaterThanOrEqual(200);
+      for (let i = 1; i < entry.delays.length; i++) {
+        expect(entry.delays[i]! - entry.delays[i - 1]!).toBeGreaterThanOrEqual(80);
+      }
+    }
+    expect(entry.tiles).toBe(collapsed ? 0 : 3);
     expect(entry.widgets).toBeGreaterThan(0);
     await page.setViewportSize({ width: collapsed ? 1100 : 1200, height: 800 });
     await expect(page.locator(".onboarding-stage")).toHaveCount(0);
