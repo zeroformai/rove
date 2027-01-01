@@ -861,33 +861,40 @@ kbd {
   }
 }
 /* Chromium's stock scrollbar is replaced by an ambient pill that only appears
- * while the list moves. The heavy top inset lowers the pill's visual centre so
- * it hangs away from the header instead of reading as part of it. */
-.space-list::-webkit-scrollbar {
+ * while the list moves. The heavy top inset on the sidebar list lowers the
+ * pill's visual centre so it hangs away from the header instead of reading as
+ * part of it. */
+:is(.space-list, .ambient-scrollbar)::-webkit-scrollbar {
   width: 10px;
   height: 10px;
   background: transparent;
 }
-.space-list::-webkit-scrollbar-track {
+:is(.space-list, .ambient-scrollbar)::-webkit-scrollbar-track {
   background: transparent;
 }
-.space-list::-webkit-scrollbar-thumb {
+:is(.space-list, .ambient-scrollbar)::-webkit-scrollbar-thumb {
   min-height: 36px;
   border: 3px solid transparent;
-  border-top-width: 16px;
   border-bottom-width: 3px;
   border-radius: 999px;
   background-clip: padding-box;
   background-color: transparent;
   transition: background-color 180ms var(--ease-out);
 }
-.space-list.scrolling::-webkit-scrollbar-thumb {
+:is(.space-list, .ambient-scrollbar)::-webkit-scrollbar-thumb:horizontal {
+  min-height: 0;
+  min-width: 36px;
+}
+.space-list::-webkit-scrollbar-thumb {
+  border-top-width: 16px;
+}
+:is(.space-list, .ambient-scrollbar).scrolling::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--ink) 14%, transparent);
 }
-.space-list.scrolling::-webkit-scrollbar-thumb:hover {
+:is(.space-list, .ambient-scrollbar).scrolling::-webkit-scrollbar-thumb:hover {
   background-color: color-mix(in srgb, var(--ink) 26%, transparent);
 }
-.space-list::-webkit-scrollbar-corner {
+:is(.space-list, .ambient-scrollbar)::-webkit-scrollbar-corner {
   background: transparent;
 }
 .space-viewport {

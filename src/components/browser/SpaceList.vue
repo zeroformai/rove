@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBrowser } from "../../stores/browser";
 import { shareSnapshot } from "../../lib/state-snapshot";
+import { useAmbientScrollbar } from "../../lib/ambient-scrollbar";
 import type { Tab } from "../../lib/types";
 import Icon from "../common/Icon.vue";
 import PinnedTabs from "./PinnedTabs.vue";
@@ -46,25 +47,15 @@ const rows = computed<ReturnType<typeof sidebarTabRows>>((previous) => {
     previous,
   );
 });
-// The scrollbar is ambient: it only paints while the list is actually moving.
-// Restoring a pane's scroll position on mount is not a scroll the user made, so
-// it must not flash the bar.
-const scrolling = ref(false);
-let scrollingTimer: ReturnType<typeof setTimeout> | undefined;
-let scrollReady = false;
-function onScroll() {
-  if (!scrollReady) return;
-  scrolling.value = true;
-  clearTimeout(scrollingTimer);
-  scrollingTimer = setTimeout(() => (scrolling.value = false), 900);
+const trackScrollbar = useAmbientScrollbar();
+function onScroll(event: Event) {
+  trackScrollbar(event);
   emit("scroll", props.spaceId, list.value?.scrollTop ?? 0);
 }
 onMounted(() => {
   if (list.value) list.value.scrollTop = props.savedScroll;
-  requestAnimationFrame(() => (scrollReady = true));
 });
 onBeforeUnmount(() => {
-  clearTimeout(scrollingTimer);
   if (list.value) emit("scroll", props.spaceId, list.value.scrollTop);
 });
 
@@ -139,7 +130,7 @@ function clickClear() {
 </script>
 
 <template>
-  <section ref="list" class="space-list" :class="{ scrolling }" :data-space-id="spaceId" :aria-label="space?.name" @scroll="onScroll">
+  <section ref="list" class="space-list" :data-space-id="spaceId" :aria-label="space?.name" @scroll="onScroll">
     <PinnedTabs v-if="!b.inPrivate" :space-id="spaceId" :rows="rows.pins" :agent-tab="agentTab" :doomed-ids="doomedIds" @menu="(e, t) => emit('menu', e, t)" />
     <div class="section-label">
       <span>Tabs</span>

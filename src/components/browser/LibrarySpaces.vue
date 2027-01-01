@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import Paintbrush from "kubai-icons-vue/icons/paintbrush";
 import { useBrowser } from "../../stores/browser";
 import { frameOf } from "../../lib/space-look";
+import { useAmbientScrollbar } from "../../lib/ambient-scrollbar";
 import { pinFolderById, PIN_FOLDER_COLORS } from "../../lib/pin-folders";
 import { sidebarTabRows, type TabRow } from "../../lib/tab-rows";
 import { tabDisplayTitle } from "../../lib/tab-meta";
@@ -16,6 +17,7 @@ import { useSpaceDrag } from "../../lib/space-drag";
 const props = defineProps<{ query: string }>();
 const b = useBrowser();
 const board = ref<HTMLElement>();
+const trackScrollbar = useAmbientScrollbar();
 const { press, drag, acknowledge } = useSpaceDrag(board);
 const moving = computed(() => drag.value?.phase === "moving");
 const lifted = computed(() => drag.value && drag.value.phase !== "committed" ? drag.value : undefined);
@@ -137,7 +139,7 @@ function scroll(event: WheelEvent) {
 </script>
 
 <template>
-  <div class="space-board" ref="board" :class="{ dragging: moving }" @wheel="scroll" @dragstart.prevent>
+  <div class="space-board ambient-scrollbar" ref="board" :class="{ dragging: moving }" @wheel="scroll" @scroll.capture="trackScrollbar" @dragstart.prevent>
     <TransitionGroup :css="false" :move-class="moving && !drag?.row ? 'tab-move' : 'tab-drop-static'">
     <section v-for="{ space, lists, dark, style } in columns" :key="space.id" :data-space="space.id"
       :data-color="space.color" :style="style" :class="{ dark, 'space-source': lifted && !lifted.row && lifted.key === space.id }" class="space-column" :aria-label="space.name">
@@ -149,7 +151,7 @@ function scroll(event: WheelEvent) {
           <Paintbrush :size="17" trigger="none" aria-hidden="true" />
         </button>
       </header>
-      <div class="space-pages">
+      <div class="space-pages ambient-scrollbar">
         <TransitionGroup v-for="(entries, index) in lists" :key="index" tag="div" :css="false"
           :move-class="moving && drag?.row ? 'tab-move' : 'tab-drop-static'" :class="index ? 'space-tabs' : 'space-pins'">
           <template v-for="item in entries" :key="item.id">

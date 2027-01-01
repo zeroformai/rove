@@ -52,3 +52,56 @@ test("the tab list softens its top edge with scroll depth while the ambient bar 
   await expect.poll(blurOpacity).toBe(0);
   await expect(list).toHaveCSS("mask-position", "0% 100%");
 });
+
+test("library scroll areas use the ambient sidebar scrollbar", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 400 });
+  await page.goto("/");
+  for (let index = 0; index < 6; index++) {
+    await page.keyboard.press("Control+t");
+    await page.getByRole("combobox").fill(`https://example.com/library/${index}`);
+    await page.keyboard.press("Enter");
+  }
+  await page.getByRole("button", { name: "资料库" }).click();
+  const panel = page.locator(".library-panel");
+  await panel.locator("nav").getByRole("button", { name: "标签页" }).click();
+  await expect(panel.locator(".library-category")).toHaveCount(1);
+  const list = panel.locator(".library-category .library-list");
+  await expect
+    .poll(() => list.evaluate((element) => element.scrollHeight > element.clientHeight))
+    .toBe(true);
+  await expect(list).not.toHaveClass(/scrolling/);
+  const scrollbar = () =>
+    list.evaluate((element) => ({
+      width: getComputedStyle(element).scrollbarWidth,
+      bar: getComputedStyle(element, "::-webkit-scrollbar").width,
+    }));
+  expect(await scrollbar()).toEqual({ width: "auto", bar: "10px" });
+
+  await page.waitForTimeout(120);
+  await list.hover();
+  await page.mouse.wheel(0, 80);
+  await expect(list).toHaveClass(/scrolling/);
+  await expect(list).not.toHaveClass(/scrolling/, { timeout: 2500 });
+
+  const nav = panel.locator(".library-nav-scroll");
+  expect(await nav.evaluate((element) => getComputedStyle(element, "::-webkit-scrollbar").width)).toBe("10px");
+  await panel.locator("nav").getByRole("button", { name: "工作区" }).click();
+  await expect(panel.locator(".library-category")).toHaveCount(1);
+  const board = panel.locator(".space-board");
+  await expect
+    .poll(() => board.evaluate((element) => element.scrollWidth > element.clientWidth))
+    .toBe(true);
+  expect(await board.evaluate((element) => ({
+    horizontal: getComputedStyle(element, "::-webkit-scrollbar").height,
+    vertical: getComputedStyle(element.querySelector(".space-pages")!, "::-webkit-scrollbar").width,
+  }))).toEqual({ horizontal: "10px", vertical: "10px" });
+
+  await board.evaluate((element) => {
+    element.scrollLeft = 80;
+    element.querySelector<HTMLElement>(".space-pages")!.scrollTop = 80;
+  });
+  await expect(board).toHaveClass(/scrolling/);
+  await expect(panel.locator(".space-pages.scrolling")).not.toHaveCount(0);
+  await expect(board).not.toHaveClass(/scrolling/, { timeout: 2500 });
+  await expect(panel.locator(".space-pages.scrolling")).toHaveCount(0);
+});

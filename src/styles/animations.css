@@ -488,7 +488,7 @@ body > .tab-drag-folder { padding: 0 3px; }
   transition: none !important;
 }
 
-:root[data-animations-off~="spaceScroll"] .space-list::-webkit-scrollbar-thumb { transition: none; }
+:root[data-animations-off~="spaceScroll"] :is(.space-list, .ambient-scrollbar)::-webkit-scrollbar-thumb { transition: none; }
 :root[data-animations-off~="spaceScroll"] .space-list,
 :root[data-animations-off~="spaceScroll"] .space-list::before,
 :root[data-animations-off~="folderEditor"] .pin-folder-editor,

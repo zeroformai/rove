@@ -8,6 +8,7 @@ import Paintbrush from "kubai-icons-vue/icons/paintbrush";
 import Route from "kubai-icons-vue/icons/route";
 import { useBrowser } from "../../stores/browser";
 import { host } from "../../lib/address";
+import { useAmbientScrollbar } from "../../lib/ambient-scrollbar";
 import { downloadStatus, downloadType, formatBytes } from "../../lib/downloads";
 import { tabDisplayTitle } from "../../lib/tab-meta";
 import type { DownloadItem } from "../../lib/types";
@@ -55,6 +56,7 @@ onScopeDispose(() => clearTimeout(iconTimer));
 
 const search = ref<HTMLInputElement>();
 const list = ref<HTMLElement>();
+const trackScrollbar = useAmbientScrollbar();
 const query = ref("");
 const filterOpen = ref(false);
 const done = ref<HTMLButtonElement>();
@@ -166,9 +168,9 @@ function select(type: "space" | "activate" | "bookmarkOpen", id: string) {
 </script>
 
 <template>
-  <aside class="library-panel" :class="{ spaces: active === 'spaces' }" :aria-label="b.t('资料库')">
+  <aside class="library-panel" :class="{ spaces: active === 'spaces' }" :aria-label="b.t('资料库')" @scroll.capture="trackScrollbar">
     <div class="library-rail">
-      <div class="library-nav-scroll">
+      <div class="library-nav-scroll ambient-scrollbar">
         <nav :aria-label="b.t('资料库')">
           <span v-if="active !== 'favorites'" class="library-selection" aria-hidden="true"
             :style="{ '--index': navigation.indexOf(active) }" />
@@ -206,7 +208,7 @@ function select(type: "space" | "activate" | "bookmarkOpen", id: string) {
         @before-leave="retireCategory">
         <div :key="active" class="library-category" :class="{ 'spaces-category': active === 'spaces' }">
           <Transition name="filters-panel" mode="out-in" :css="!b.settings.reduceMotion && !reducedMotion.matches && b.animationOn('navigation')">
-          <div v-if="filterOpen && filters" key="filters" class="library-filters">
+          <div v-if="filterOpen && filters" key="filters" class="library-filters ambient-scrollbar">
             <header>
               <strong>{{ b.t(filters.title) }}…</strong>
               <button v-if="selected.length" class="clear-filters" @click="selected = []">{{ b.t('清除筛选') }}</button>
@@ -235,7 +237,7 @@ function select(type: "space" | "activate" | "bookmarkOpen", id: string) {
           </div>
           </Transition>
           <LibrarySpaces v-if="active === 'spaces'" :query="query" />
-          <div v-else ref="list" class="library-list">
+          <div v-else ref="list" class="library-list ambient-scrollbar">
             <LibraryHistory v-if="active === 'history'" :query="query" :period="period" />
             <template v-else-if="active === 'downloads'">
               <button v-for="d in downloads" :key="d.id" class="library-row" :title="d.path"
