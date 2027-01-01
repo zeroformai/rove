@@ -20,7 +20,7 @@ const filtered = computed(() => b.downloads.filter((item) => item.filename.toLoc
 const position = computed(() => {
   const width = Math.min(380, viewport.value.width - 24);
   const anchor = b.browserMenuAnchor;
-  const left = b.settings.sidebarRight ? viewport.value.width - width - 8 : 8;
+  const left = !b.settings.horizontalTabs && b.settings.sidebarRight ? viewport.value.width - width - 8 : 8;
   const top = anchor ? anchor.y + anchor.height + 4 : 36;
   return {
     left: `${left}px`, width: `${width}px`, top: `${top}px`,

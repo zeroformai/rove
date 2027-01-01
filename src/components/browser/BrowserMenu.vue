@@ -95,6 +95,11 @@ function selectSpace(id: string) {
   if (id === b.state.activeSpace) b.toggleSpaceEditor(id);
   else b.send({ type: "space", id });
 }
+function createFolder(event: MouseEvent) {
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  close();
+  b.contextMenu = { x: rect.left, y: rect.top, pinFolder: { spaceId: b.state.activeSpace } };
+}
 watch(open, async (visible) => {
   if (!visible || props.dropTargetsOnly) return;
   await nextTick();
@@ -130,6 +135,9 @@ onBeforeUnmount(() => {
               </button>
               <button role="menuitem" tabindex="-1" :disabled="!partner || Boolean(b.spaceCreation)" @click="split">
                 <Icon name="split" :size="16" /><span>{{ b.t('新建分屏') }}</span>
+              </button>
+              <button v-if="b.settings.horizontalTabs && !b.inPrivate" role="menuitem" tabindex="-1" @click="createFolder">
+                <Icon name="folder" :size="16" /><span>{{ b.t('新建文件夹') }}</span>
               </button>
             </div>
             <hr v-if="!b.linux" role="separator" />

@@ -11,7 +11,7 @@ import { tabIsFaded } from "../../lib/tab-meta";
 import { sidebarTabRows } from "../../lib/tab-rows";
 import { pinFolderById } from "../../lib/pin-folders";
 
-const props = defineProps<{ spaceId: string; savedScroll: number }>();
+const props = defineProps<{ spaceId: string; savedScroll?: number; horizontal?: boolean }>();
 const emit = defineEmits<{ menu: [event: MouseEvent, tab: Tab]; scroll: [id: string, top: number] }>();
 const b = useBrowser(), list = ref<HTMLElement>();
 const space = computed(() => b.state.spaces.find((s) => s.id === props.spaceId));
@@ -53,10 +53,10 @@ function onScroll(event: Event) {
   emit("scroll", props.spaceId, list.value?.scrollTop ?? 0);
 }
 onMounted(() => {
-  if (list.value) list.value.scrollTop = props.savedScroll;
+  if (list.value && props.savedScroll !== undefined) list.value.scrollTop = props.savedScroll;
 });
 onBeforeUnmount(() => {
-  if (list.value) emit("scroll", props.spaceId, list.value.scrollTop);
+  if (list.value && !props.horizontal) emit("scroll", props.spaceId, list.value.scrollTop);
 });
 
 // Zigzag's Clear button: step one closes faded tabs, step two the other tabs,
@@ -130,9 +130,9 @@ function clickClear() {
 </script>
 
 <template>
-  <section ref="list" class="space-list" :data-space-id="spaceId" :aria-label="space?.name" @scroll="onScroll">
+  <section ref="list" :class="horizontal ? 'horizontal-space' : 'space-list'" :data-space-id="spaceId" :aria-label="space?.name" @scroll="onScroll">
     <PinnedTabs v-if="!b.inPrivate" :space-id="spaceId" :rows="rows.pins" :agent-tab="agentTab" :doomed-ids="doomedIds" @menu="(e, t) => emit('menu', e, t)" />
-    <div class="section-label">
+    <div v-if="!horizontal" class="section-label">
       <span>Tabs</span>
       <span class="section-label-end">
         <button
@@ -153,7 +153,7 @@ function clickClear() {
         <span class="tab-count">{{ rows.tabs.length }}</span>
       </span>
     </div>
-    <button class="new-tab" @click="b.openCommand()"><Icon name="plus" :size="16" /><span>New Tab</span><kbd v-if="b.shortcutLabel('new')">{{ b.shortcutLabel('new') }}</kbd></button>
+    <button v-if="!horizontal" class="new-tab" @click="b.openCommand()"><Icon name="plus" :size="16" /><span>New Tab</span><kbd v-if="b.shortcutLabel('new')">{{ b.shortcutLabel('new') }}</kbd></button>
     <TabList :rows="rows.tabs" :doomed-ids="doomedIds" :aria-label="b.t('标签页')" @menu="(e, t) => emit('menu', e, t)" />
   </section>
 </template>

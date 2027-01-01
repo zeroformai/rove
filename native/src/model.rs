@@ -1852,6 +1852,7 @@ impl State {
                 .into()
             }
             Command::Sidebar | Command::SidebarFocus => {
+                if self.settings.horizontal_tabs { return Ok(()); }
                 self.sidebar_collapsed = !self.sidebar_collapsed;
                 self.sidebar_hidden = matches!(c, Command::SidebarFocus) && self.sidebar_collapsed;
             }

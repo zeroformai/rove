@@ -11,10 +11,11 @@ pub fn enabled() -> bool {
     *PRIVATE.get_or_init(|| std::env::args_os().nth(1).is_some_and(|arg| arg == FLAG))
 }
 
-pub fn launch() -> std::io::Result<()> {
-    std::process::Command::new(std::env::current_exe()?)
-        .arg(FLAG)
-        .spawn()?;
+pub fn launch(horizontal_tabs: bool) -> std::io::Result<()> {
+    let mut command = std::process::Command::new(std::env::current_exe()?);
+    command.arg(FLAG);
+    command.env("ROVE_PRIVATE_HORIZONTAL_TABS", if horizontal_tabs { "1" } else { "0" });
+    command.spawn()?;
     Ok(())
 }
 
@@ -86,6 +87,7 @@ pub fn state() -> State {
     state.spaces[0].color = "graphite".into();
     state.pin_layouts.clear();
     state.theme = "dark".into();
+    state.settings.horizontal_tabs = std::env::var("ROVE_PRIVATE_HORIZONTAL_TABS").as_deref() == Ok("1");
     state.settings.remember_history = false;
     state.settings.autofill = false;
     state.settings.save_passwords = false;

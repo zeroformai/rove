@@ -46,15 +46,16 @@ export function previewPages(state: BrowserState, id: string): PreviewPage[] {
   return pages.some((p) => isSettingsUrl(p.url) || isHistoryUrl(p.url) || p.tabId && (p.tabId === active?.id || p.tabId === active?.splitWith)) ? [] : pages;
 }
 
-export function previewFrame(row: Rect, sidebar: Rect, page: Rect, viewport: { width: number; height: number }): Rect | undefined {
+export function previewFrame(row: Rect, sidebar: Rect, page: Rect, viewport: { width: number; height: number }, horizontal = false): Rect | undefined {
   const right = sidebar.x > page.x;
   const edge = Math.round(right ? sidebar.x - 8 : sidebar.x + sidebar.width + 8);
-  const width = Math.min(TAB_PREVIEW.width, (right ? edge : viewport.width - edge) - 16);
-  const x = right ? edge - width : edge;
-  const availableHeight = viewport.height - 64;
+  const width = Math.min(TAB_PREVIEW.width, horizontal ? viewport.width - 32 : (right ? edge : viewport.width - edge) - 16);
+  const x = horizontal ? Math.round(Math.max(16, Math.min(row.x, viewport.width - width - 16))) : right ? edge - width : edge;
+  const top = horizontal ? Math.round(page.y + 8) : 48;
+  const availableHeight = viewport.height - top - 16;
   if (width < 160 || availableHeight < 100) return;
   const aspect = page.height > 0 ? Math.min(page.height / Math.max(page.width, 1), 0.9) : 0.62;
   const height = Math.min(Math.round(width * aspect) + TAB_PREVIEW.caption, availableHeight);
-  const y = Math.round(Math.max(48, Math.min(row.y + row.height / 2 - height / 2, viewport.height - height - 16)));
+  const y = horizontal ? top : Math.round(Math.max(top, Math.min(row.y + row.height / 2 - height / 2, viewport.height - height - 16)));
   return { x, y, width, height, corners: [14, 14, 14, 14] };
 }

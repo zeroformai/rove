@@ -51,7 +51,7 @@ watch(() => b.tabSplitGuide, (side) => {
 watch(() => b.dragging, (dragging) => {
   if (!dragging) lastDropSide.value = undefined;
 });
-let ro: ResizeObserver;
+const ro = new ResizeObserver(layout);
 let finishResize: ((commit?: boolean) => void) | undefined;
 let paneAnimations: Animation[] = [];
 let reported: { primary: Rect; secondary: Rect | null; sidebar: Rect | null } | undefined;
@@ -238,7 +238,7 @@ function resizeSidebar(delta: number) {
 }
 defineExpose({ layout, resizeSidebar });
 let sidebarGeneration = 0;
-watch([() => b.state.sidebarCollapsed, () => props.switchingSide, () => props.sidebarRight], () => {
+watch([() => b.settings.horizontalTabs, () => b.state.sidebarCollapsed, () => props.switchingSide, () => props.sidebarRight], () => {
   const ticket = ++sidebarGeneration;
   const track = container.value?.parentElement?.querySelector(".sidebar-track");
   // Reading the running CSS transition also flushes its new target. Retargeting
@@ -278,14 +278,18 @@ watch(
   { flush: "post" },
 );
 onMounted(() => {
-  ro = new ResizeObserver(layout);
   if (container.value) ro.observe(container.value);
-  // Library moves the page without resizing it. Report each frame to the native host.
-  const track = container.value?.parentElement?.querySelector(".sidebar-track");
-  if (track) ro.observe(track);
   layout();
   window.addEventListener("resize", layout);
 });
+// Library moves the page without resizing it. The track remounts on layout changes.
+watch([container, () => b.settings.horizontalTabs], ([area, horizontal], _, cleanup) => {
+  if (!area || horizontal) return;
+  const track = area.parentElement?.querySelector(".sidebar-track");
+  if (!track) return;
+  ro.observe(track);
+  cleanup(() => ro.unobserve(track));
+}, { flush: "post" });
 onBeforeUnmount(() => {
   sidebarGeneration++;
   finishResize?.();
@@ -362,7 +366,7 @@ function resize(e: PointerEvent) {
     <div ref="leftPane" class="page-pane" :role="other ? 'region' : undefined" :aria-label="other ? b.t('左侧窗格') : undefined">
       <slot name="titlebar" />
       <PageToolbar v-if="other && b.active" :pane="b.active" data-chrome-motion="left-pane">
-        <PinnedExtensions v-if="b.state.sidebarCollapsed" />
+        <PinnedExtensions v-if="b.settings.horizontalTabs || b.state.sidebarCollapsed" />
         <button v-if="!b.inPrivate"
           class="icon-button"
           :data-tooltip="b.t('固定分屏组合')"

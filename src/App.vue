@@ -3,6 +3,11 @@ import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, r
 import { useBrowser } from "./stores/browser";
 import LibraryPanel from "./components/browser/LibraryPanel.vue";
 import Sidebar from "./components/browser/Sidebar.vue";
+import HorizontalTabs from "./components/browser/HorizontalTabs.vue";
+import PageToolbar from "./components/browser/PageToolbar.vue";
+import PinnedExtensions from "./components/browser/PinnedExtensions.vue";
+import SpaceCreatePage from "./components/browser/SpaceCreatePage.vue";
+import SpaceEditor from "./components/browser/SpaceEditor.vue";
 import SidebarResize from "./components/browser/SidebarResize.vue";
 import WindowControls from "./components/browser/WindowControls.vue";
 import PageArea from "./components/browser/PageArea.vue";
@@ -31,14 +36,15 @@ import { useChromeTransition } from "./lib/chrome-transition";
 import { useOnboardingExit } from "./lib/onboarding-exit";
 const OnboardingPage = defineAsyncComponent(() => import("./components/browser/OnboardingPage.vue"));
 const b = useBrowser();
+const horizontal = computed(() => !b.onboardingOpen && b.settings.horizontalTabs);
 // Keep the mounted sidebar on its current edge until the track has closed.
 const sidebarRight = ref(b.settings.sidebarRight);
-const switchingSide = computed(() => sidebarRight.value !== b.settings.sidebarRight);
+const switchingSide = computed(() => !horizontal.value && sidebarRight.value !== b.settings.sidebarRight);
 function commitSidebarSide() {
   sidebarRight.value = b.settings.sidebarRight;
 }
-watch(() => b.settings.sidebarRight, () => {
-  if (!pageArea.value || b.state.sidebarCollapsed || reduceMotion.value || !b.animationOn("sidebarSlide"))
+watch([horizontal, () => b.settings.sidebarRight], () => {
+  if (horizontal.value || !pageArea.value || b.state.sidebarCollapsed || reduceMotion.value || !b.animationOn("sidebarSlide"))
     commitSidebarSide();
 });
 const split = computed(() => !b.onboardingOpen && Boolean(b.splitPartner));
@@ -200,7 +206,7 @@ watch(
   ([visible, command, sidebarMenu]) => b.send({ type: "overlay", visible, command, ...(sidebarMenu ? { sidebarMenu } : {}) }),
 );
 function syncTransparency() { transparencyReduced.value = reducedTransparency.matches; }
-watch([() => b.state.sidebarCollapsed, switchingSide, () => b.overlay, () => b.downloadsOpen, () => b.spaceFormOpen],
+watch([horizontal, () => b.state.sidebarCollapsed, switchingSide, () => b.overlay, () => b.downloadsOpen, () => b.spaceFormOpen],
   flags => { if (flags.some(Boolean)) b.libraryOpen = false; });
 const key = (event: KeyboardEvent) => browserKey(b, event);
 const keyUp = (event: KeyboardEvent) => browserKeyUp(b, event);
@@ -266,11 +272,12 @@ onBeforeUnmount(() => {
     ref="shell"
     class="browser-shell"
     :class="{
-      collapsed: b.state.sidebarCollapsed,
+      'horizontal-tabs': horizontal,
+      collapsed: !horizontal && b.state.sidebarCollapsed,
       'library-open': b.libraryOpen,
-      'sidebar-right': sidebarRight,
+      'sidebar-right': !horizontal && sidebarRight,
       'sidebar-switching': switchingSide,
-      'sidebar-hidden': b.state.sidebarCollapsed && b.state.sidebarHidden,
+      'sidebar-hidden': !horizontal && b.state.sidebarCollapsed && b.state.sidebarHidden,
       'sidebar-resizing': b.sidebarResizing,
       glass: glassActive,
       'glass-neutral': glassActive && painted.neutralGlass,
@@ -288,8 +295,16 @@ onBeforeUnmount(() => {
       <OnboardingPage />
     </div>
     <template v-if="!b.onboardingOpen">
+    <WindowControls v-if="horizontal" ref="windowControls" :split="false" :reduce-motion="reduceMotion || !b.animationOn('windowControls')">
+      <HorizontalTabs />
+    </WindowControls>
     <div class="browser-body">
+      <aside v-if="horizontal && b.spaceFormOpen" class="sidebar">
+        <SpaceCreatePage v-if="b.spaceCreation" />
+        <SpaceEditor v-else @dismiss="b.closeSpaceEditor()" />
+      </aside>
       <div
+        v-if="!horizontal"
         class="sidebar-track"
         :inert="b.state.sidebarCollapsed || switchingSide"
         :aria-hidden="b.state.sidebarCollapsed"
@@ -301,7 +316,7 @@ onBeforeUnmount(() => {
         <SidebarResize @resize="pageArea?.resizeSidebar($event)" />
       </div>
       <button
-        v-if="b.state.sidebarCollapsed && !b.state.sidebarHidden"
+        v-if="!horizontal && b.state.sidebarCollapsed && !b.state.sidebarHidden"
         class="reveal-sidebar icon-button"
         :aria-label="b.t('展开侧栏')"
         :data-tooltip="b.t('展开侧栏 (Ctrl+B)')"
@@ -312,7 +327,11 @@ onBeforeUnmount(() => {
       <PageArea ref="pageArea" :defer-layout="leavingOnboarding" :sidebar-right="sidebarRight" :switching-side="switchingSide" @sidebar-closed="commitSidebarSide">
         <template #titlebar>
           <!-- In split view each pane owns its toolbar. Keep one set of native caption buttons. -->
-          <Teleport to=".browser-shell" defer :disabled="!split">
+          <header v-if="horizontal && !split" class="titlebar">
+            <PageToolbar data-chrome-motion="titlebar" />
+            <div class="titlebar-actions"><PinnedExtensions /></div>
+          </header>
+          <Teleport v-else-if="!horizontal" to=".browser-shell" defer :disabled="!split">
             <WindowControls ref="windowControls" :split="split" :reduce-motion="reduceMotion || !b.animationOn('windowControls')" />
           </Teleport>
         </template>

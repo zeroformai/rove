@@ -47,7 +47,7 @@ onBeforeUnmount(() => {
           <button class="icon-button" type="button" :data-tooltip="b.shortcutTitle(b.t('对调'), 'swapSplit')" :aria-label="b.t('对调')" @click="swap">
             <Icon name="swap" :size="16" />
           </button>
-          <button class="icon-button" type="button" :data-tooltip="fullscreenLabel" :aria-label="fullscreenLabel"
+          <button v-if="!b.settings.horizontalTabs" class="icon-button" type="button" :data-tooltip="fullscreenLabel" :aria-label="fullscreenLabel"
             @click="toggleFullscreen">
             <Icon :name="fullscreen ? 'contract' : 'expand'" :size="16" />
           </button>

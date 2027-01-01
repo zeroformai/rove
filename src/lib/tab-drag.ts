@@ -66,7 +66,7 @@ function favoritePreview(row: HTMLElement, titles: string[]) {
 }
 
 /** Keep sorting local until release; the host only receives the final order. */
-export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
+export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>, horizontal = false) {
   const b = useBrowser();
   const state = shallowRef<TabDrag>();
   const menuOpen = ref(false);
@@ -194,7 +194,7 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     channel?.postMessage({ id: ++dragId, html: item.outerHTML });
     resizePreview = true;
     itemRadius = parseFloat(getComputedStyle(item).borderTopLeftRadius) || 0;
-    pageArea = sidebar.value?.closest(".browser-body")?.querySelector(".page-area") ?? null;
+    pageArea = sidebar.value?.closest(".browser-shell")?.querySelector(".page-area") ?? null;
     state.value = { id, key, folder, source: row.closest(".tab-list"), index: 0, dragging: true };
     sidebar.value?.setPointerCapture(pointerId);
     document.addEventListener("wheel", wheel, { capture: true, passive: false });
@@ -217,7 +217,7 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     const overFavorites = !drag.folder && !!hit?.closest(".favorites") && !!sidebar.value?.contains(hit);
     const header = hit?.closest<HTMLElement>("[data-pin-folder-header]");
     const folderBounds = header?.getBoundingClientRect();
-    const fraction = folderBounds ? (y - folderBounds.top) / folderBounds.height : 0;
+    const fraction = !folderBounds ? 0 : horizontal ? (x - folderBounds.left) / folderBounds.width : (y - folderBounds.top) / folderBounds.height;
     const intoFolder = !drag.folder && fraction > 0.25 && fraction < 0.75 ? header?.dataset.pinFolderHeader : undefined;
     const rootTarget = hit?.closest("[data-pin-root-target]")?.closest(".pinned-area")?.querySelector<HTMLElement>(".pinned-tabs");
     const list = drag.folder ? hit?.closest<HTMLElement>(".pinned-tabs") ?? rootTarget
@@ -225,8 +225,10 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     const target = list && !list.closest("[data-agent-pin-group]") && sidebar.value?.contains(list) ? list : undefined;
     // Use layout positions so moving neighbours cannot push the insertion point back and forth.
     const rows = target ? rowsIn(target, drag.key) : [];
-    const top = target?.getBoundingClientRect().top ?? 0;
-    const next = rows.findIndex((row) => y < top + row.offsetTop + row.offsetHeight / 2);
+    const start = target?.getBoundingClientRect()[horizontal ? "left" : "top"] ?? 0;
+    const next = rows.findIndex((row) => horizontal
+      ? x < start + row.offsetLeft + row.offsetWidth / 2
+      : y < start + row.offsetTop + row.offsetHeight / 2);
     const folderIndex = header ? rows.findIndex((row) => row.dataset.folderId === header.dataset.pinFolderHeader) : -1;
     const index = rootTarget ? 0 : folderIndex >= 0 ? folderIndex + Number(fraction >= 0.5) : next < 0 ? rows.length : next;
     if (drag.target !== target || drag.index !== index || drag.intoFolder !== intoFolder || drag.overFavorites !== overFavorites) {
@@ -240,12 +242,14 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     const active = b.active;
     const canSplit = !drag.folder && active && active.id !== drag.id && active.bookmarkId !== drag.key && !b.spaceFormOpen && !b.peek;
     const bounds = sidebar.value?.getBoundingClientRect();
-    const direction = b.settings.sidebarRight ? -1 : 1;
-    const edge = b.settings.sidebarRight ? bounds?.left : bounds?.right;
+    const direction = !horizontal && b.settings.sidebarRight ? -1 : 1;
+    const edge = horizontal ? bounds?.bottom : b.settings.sidebarRight ? bounds?.left : bounds?.right;
+    const distance = horizontal ? y : x;
+    const origin = horizontal ? pressed?.y : pressed?.x;
     // Enter the page decisively from the sidebar. Once shown, keep the guide
     // until the pointer leaves the page so small adjustments near its edge are stable.
     const area = canSplit && pageArea?.contains(hit) && (
-      b.tabSplitGuide || (edge !== undefined && (x - edge) * direction >= splitInset && (x - (pressed?.x ?? x)) * direction >= splitTravel)
+      b.tabSplitGuide || (edge !== undefined && (distance - edge) * direction >= splitInset && (distance - (origin ?? distance)) * direction >= splitTravel)
     ) ? pageArea.getBoundingClientRect() : undefined;
     b.tabSplitGuide = area ? (x < area.left + area.width / 2 ? "left" : "right") : undefined;
   }
@@ -261,7 +265,7 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     const tile = compact && sidebar.value?.querySelector(".favorites > :first-child");
     const list = drag.target ?? sidebar.value?.querySelector(".space-list .tab-list");
     const bounds = tile ? tile.getBoundingClientRect() : undefined;
-    const width = bounds?.width ?? (drag.source ? origin.width : list?.getBoundingClientRect().width || origin.width);
+    const width = bounds?.width ?? (drag.source ? origin.width : horizontal ? 128 : list?.getBoundingClientRect().width || origin.width);
     const height = bounds ? `${bounds.height}px` : drag.source ? `${origin.height}px` : "var(--row-height)";
     // Preserve the original grip in the source zone and center the other shape under the cursor.
     const centered = compact !== press.row.matches(".favorite-tile");
@@ -290,17 +294,18 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
     }
     syncNativeRegions();
 
-    const list = hitTest()?.closest<HTMLElement>(".space-list");
+    const list = hitTest()?.closest<HTMLElement>(horizontal ? ".horizontal-scroll" : ".space-list");
     if (!list || !sidebar.value?.contains(list)) { lastFrame = 0; return; }
-    const { top, bottom } = list.getBoundingClientRect();
-    const distance = Math.max(0, scrollEdge - (y - top)) || -Math.max(0, scrollEdge - (bottom - y));
+    const { top, bottom, left, right } = list.getBoundingClientRect();
+    const distance = Math.max(0, scrollEdge - (horizontal ? x - left : y - top)) || -Math.max(0, scrollEdge - (horizontal ? right - x : bottom - y));
     if (!distance) { lastFrame = 0; return; }
 
     const elapsed = lastFrame ? Math.min(32, now - lastFrame) : 16;
     lastFrame = now;
-    const before = list.scrollTop;
-    list.scrollTop -= Math.sign(distance) * Math.max(1, elapsed * maxScrollSpeed * Math.abs(distance) / scrollEdge / 1000);
-    if (list.scrollTop === before) { lastFrame = 0; return; }
+    const axis = horizontal ? "scrollLeft" : "scrollTop";
+    const before = list[axis];
+    list[axis] -= Math.sign(distance) * Math.max(1, elapsed * maxScrollSpeed * Math.abs(distance) / scrollEdge / 1000);
+    if (list[axis] === before) { lastFrame = 0; return; }
     updateTarget(hitTest());
     scheduleFrame();
   }
@@ -429,12 +434,12 @@ export function provideTabDrag(sidebar: Ref<HTMLElement | undefined>) {
 
   function wheel(event: WheelEvent) {
     if (!pressed || !item || !event.deltaY || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-    const list = hitTest()?.closest<HTMLElement>(".space-list, .favorites");
+    const list = hitTest()?.closest<HTMLElement>(horizontal ? ".horizontal-scroll" : ".space-list, .favorites");
     if (!list || !sidebar.value?.contains(list)) return;
     event.preventDefault();
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 :
-      event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? list.clientHeight : 1;
-    list.scrollTop += event.deltaY * unit;
+      event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? (horizontal ? list.clientWidth : list.clientHeight) : 1;
+    list[horizontal ? "scrollLeft" : "scrollTop"] += event.deltaY * unit;
     updateTarget(hitTest());
   }
 

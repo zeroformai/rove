@@ -69,7 +69,7 @@ onBeforeUnmount(() => { requested.clear(); epoch++; freeze(); });
 </script>
 <template><Teleport to="body">
     <section v-if="b.hoverPreview && pages.length" id="tab-hover-preview" ref="card" class="tab-hover-preview" role="tooltip"
-      :class="{ 'has-picture': pictureVisible, 'animate-picture': animatePicture }"
+      :class="{ 'has-picture': pictureVisible, 'animate-picture': animatePicture, 'below-tab': b.settings.horizontalTabs }"
       :data-preview-id="b.hoverPreview.id" :data-closing="b.hoverPreview.closing" :data-phase="b.hoverPreview.phase"
       :style="{ left: b.hoverPreview.frame.x + 'px', top: b.hoverPreview.frame.y + 'px', bottom: `calc(100% - ${b.hoverPreview.frame.y + b.hoverPreview.frame.height}px)`, width: b.hoverPreview.frame.width + 'px', opacity: displayOpacity, '--preview-height': b.hoverPreview.frame.height + 'px', '--snapshot-reveal': `${TAB_PREVIEW.reveal}ms ${TAB_PREVIEW.ease}` }">
       <div class="tab-preview-picture">
@@ -108,6 +108,7 @@ onBeforeUnmount(() => { requested.clear(); epoch++; freeze(); });
   pointer-events: none;
 }
 .tab-hover-preview.has-picture { height: var(--preview-height); }
+.tab-hover-preview.below-tab { margin-block-start: 0; }
 .tab-hover-preview.animate-picture { transition: height var(--snapshot-reveal); }
 .tab-preview-picture { display: flex; flex: 1; min-height: 0; overflow: hidden; border-radius: 10px; background: var(--surface); }
 .tab-preview-pane {

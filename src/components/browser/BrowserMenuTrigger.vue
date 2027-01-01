@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useBrowser } from "../../stores/browser";
 import BrowserMenu from "./BrowserMenu.vue";
+import Icon from "../common/Icon.vue";
 import { useTabDrag } from "../../lib/tab-drag";
 
 const b = useBrowser();
@@ -59,7 +60,8 @@ onBeforeUnmount(() => {
     @keydown.down.prevent="!b.browserMenuOpen && toggleMenu()"
   >
     <span class="app-logo" aria-hidden="true" />
-    <span v-if="!b.splitPartner" class="app-name">Rove</span>
+    <Icon v-if="b.settings.horizontalTabs" name="chevronDown" :size="14" />
+    <span v-else-if="!b.splitPartner" class="app-name">Rove</span>
     <span v-if="b.activeDownloads" class="downloads-badge" aria-hidden="true">{{ b.activeDownloads }}</span>
   </button>
   <BrowserMenu v-if="!b.inPrivate" drop-targets-only :drop-menu-open="dragMenuOpen" />

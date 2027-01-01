@@ -367,10 +367,12 @@ export function reduce(s: BrowserState, c: Command): BrowserState {
       s.theme = s.theme === "light" ? "dark" : "light";
       break;
     case "sidebar":
+      if (s.settings?.horizontalTabs) break;
       s.sidebarCollapsed = !s.sidebarCollapsed;
       s.sidebarHidden = false;
       break;
     case "sidebarFocus":
+      if (s.settings?.horizontalTabs) break;
       s.sidebarCollapsed = !s.sidebarCollapsed;
       s.sidebarHidden = s.sidebarCollapsed;
       break;

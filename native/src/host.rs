@@ -1362,7 +1362,8 @@ impl App {
                 if let Some(previous) = self.layout_viewport {
                     (self.primary, self.secondary) = crate::layout::resized(
                         self.primary, self.secondary, previous, current,
-                        self.state.sidebar_width, self.state.sidebar_collapsed, self.state.settings.sidebar_right,
+                        self.state.sidebar_width, self.state.sidebar_collapsed || self.state.settings.horizontal_tabs,
+                        self.state.settings.sidebar_right,
                         self.state.active_split_ratio(),
                     );
                 }
@@ -2898,7 +2899,7 @@ impl App {
 
     /// Saved groups may be partially unloaded. Looking at one must never create a page.
     fn preview_tabs(&self, id: &str) -> Option<Vec<String>> {
-        if self.overlay || self.peek.is_some() || self.state.sidebar_collapsed {
+        if self.overlay || self.peek.is_some() || (self.state.sidebar_collapsed && !self.state.settings.horizontal_tabs) {
             return None;
         }
         let mut tabs = if let Some(mark) = self.state.bookmark(id) {
@@ -3902,7 +3903,8 @@ impl App {
         }
         if let Some(handle) = &self.sidebar_handle {
             let config = self.sidebar_rect.filter(|r| r.width > 0. && r.height > 0.)
-                .filter(|_| !self.state.sidebar_collapsed && !self.overlay && self.peek.is_none() && self.tab_preview.is_none())
+                .filter(|_| !self.state.sidebar_collapsed && !self.state.settings.horizontal_tabs
+                    && !self.overlay && self.peek.is_none() && self.tab_preview.is_none())
                 .zip(self.layout_viewport)
                 .map(|(rect, viewport)| crate::sidebar::Config {
                     id: self.state.active_tab.clone(), other: second.cloned(),
@@ -6005,7 +6007,7 @@ impl App {
                 if let Some(w) = &self.window {
                     match action.as_str() {
                         "inPrivate" => {
-                            if let Err(error) = crate::inprivate::launch() { self.error(error.to_string()); }
+                            if let Err(error) = crate::inprivate::launch(self.state.settings.horizontal_tabs) { self.error(error.to_string()); }
                         }
                         "close" => {
                             if !self.confirm_quit() { return; }
@@ -6920,7 +6922,8 @@ impl ApplicationHandler<Event> for App {
                         let report = update.report.clone();
                         self.downloaded_update = Some(update);
                         self.publish_update(report);
-                        if self.state.sidebar_collapsed && !self.state.active().is_some_and(|tab| tab.url == "rove://settings/about") {
+                        if (self.state.sidebar_collapsed || self.state.settings.horizontal_tabs)
+                            && !self.state.active().is_some_and(|tab| tab.url == "rove://settings/about") {
                             self.toast("更新已下载并校验，确认后重启安装。", Some("updateReady"));
                         }
                     }

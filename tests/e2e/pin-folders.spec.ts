@@ -22,7 +22,7 @@ test("folders accept a drop while collapsed and can be renamed or dissolved with
   await expect(input).toBeFocused();
   await expect(editor.getByRole("button", { name: "创建文件夹" })).toBeDisabled();
   await input.fill("项目");
-  await editor.getByTitle("天蓝色").click();
+  await editor.locator('[data-tooltip="天蓝色"]').click();
   await expect(editor.getByRole("radio", { name: "天蓝色" })).toBeChecked();
   await editor.getByRole("button", { name: "创建文件夹" }).click();
   const folder = page.getByRole("button", { name: "项目", exact: true });
@@ -39,14 +39,14 @@ test("folders accept a drop while collapsed and can be renamed or dissolved with
   await page.getByRole("button", { name: "项目的文件夹操作" }).click();
   await page.getByRole("menuitem", { name: "编辑文件夹" }).click();
   await expect(page.getByRole("radio", { name: "天蓝色" })).toBeChecked();
-  await page.getByTitle("紫色").click();
+  await page.locator('[data-tooltip="紫色"]').click();
   await page.getByRole("button", { name: "取消" }).click();
   await expect(folder.locator(".pin-folder-icon")).toHaveAttribute("data-color", "sky");
 
   await page.getByRole("button", { name: "项目的文件夹操作" }).click();
   await page.getByRole("menuitem", { name: "编辑文件夹" }).click();
   await page.getByRole("textbox", { name: "文件夹名称" }).fill("参考");
-  await page.getByTitle("青绿色").click();
+  await page.locator('[data-tooltip="青绿色"]').click();
   await page.getByRole("button", { name: "保存修改" }).click();
   await expect(page.getByRole("button", { name: "参考", exact: true }).locator(".pin-folder-icon")).toHaveAttribute("data-color", "teal");
   await expect(folderRows(page, "参考").getByRole("tab", { name: "Wikipedia" })).toBeVisible();

@@ -216,7 +216,7 @@ type Row = {
   | { setting: keyof Settings; requiresRestart: true; restartHint?: string }
   | { setting?: keyof Settings; requiresRestart?: false; restartHint?: never }
 );
-type Group = { pane: SettingsPane; motion?: true; title: string; rows: Row[] };
+type Group = { pane: SettingsPane; motion?: true; sidebarOnly?: true; title: string; rows: Row[] };
 const devtoolsMcpFromEnv = window.__ERA_DEVTOOLS_MCP_FROM_ENV__ === true;
 const startupSettings = settingsFor(window.__ERA_INITIAL_STATE__?.settings);
 const groups = computed<Group[]>(() => [
@@ -299,6 +299,21 @@ const groups = computed<Group[]>(() => [
   },
   {
     pane: "appearance",
+    title: b.t("标签页"),
+    rows: [
+      {
+        id: "horizontal-tabs",
+        title: b.t("水平标签页"),
+        detail: b.t("将标签页移到窗口顶部，隐藏侧边栏和资料库。"),
+        kind: "toggle",
+        setting: "horizontalTabs",
+        keywords: "horizontal vertical tabs top 竖直 垂直 横向 标签栏",
+      },
+    ],
+  },
+  {
+    pane: "appearance",
+    sidebarOnly: true,
     title: b.t("侧边栏设置"),
     rows: [
       {
@@ -715,6 +730,7 @@ const windowsRows = new Set([
 ]);
 const visibleGroups = computed(() =>
   groups.value.flatMap((group) => {
+    if (b.settings.horizontalTabs && group.sidebarOnly) return [];
     if (b.linux && windowsPanes.has(group.pane)) return [];
     if (!searching.value && (group.pane !== pane.value || !!group.motion !== motionPage.value)) return [];
     const meta = SETTINGS_PANES.find((p) => p.id === group.pane)!;

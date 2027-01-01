@@ -15,7 +15,7 @@ const phase = ref<"preparing" | "opening" | "open" | "closing">("preparing");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const closing = ref(0);
 const pages = computed(() => rendered.value ? previewPages(b.state, rendered.value) : []);
-const blocked = computed(() => b.overlay || b.downloadsOpen || !!b.peek || b.state.sidebarCollapsed || b.sidebarResizing);
+const blocked = computed(() => b.overlay || b.downloadsOpen || !!b.peek || (!b.settings.horizontalTabs && b.state.sidebarCollapsed) || b.sidebarResizing);
 let source: HTMLElement | undefined, pending: HTMLElement | undefined;
 let showTimer: ReturnType<typeof setTimeout> | undefined, hideTimer: ReturnType<typeof setTimeout> | undefined;
 let watchTimer: ReturnType<typeof setInterval> | undefined, refreshTimer: ReturnType<typeof setInterval> | undefined;
@@ -71,7 +71,7 @@ watch(() => b.previewHiddenTicket, (value) => {
   }
 });
 watch(() => b.previewDismissals, forceHide);
-watch([blocked, () => b.state.activeTab, () => b.state.activeSpace], forceHide);
+watch([blocked, () => b.settings.horizontalTabs, () => b.state.activeTab, () => b.state.activeSpace], forceHide);
 watch(pages, (value) => { if (rendered.value && !value.length) forceHide(); });
 watch(() => b.previewPresentedTicket, (value) => {
   if (value !== ticket) return;
@@ -81,7 +81,7 @@ watch(() => b.previewPresentedTicket, (value) => {
 
 function rowOf(target: EventTarget | null): HTMLElement | undefined {
   if (!(target instanceof Element)) return;
-  return target.closest<HTMLElement>(".sidebar .tab-row, .sidebar .favorite-tile") || undefined;
+  return target.closest<HTMLElement>(":is(.sidebar, .horizontal-bar) :is(.tab-row, .favorite-tile)") || undefined;
 }
 function idOf(row: HTMLElement) { return row.dataset.bookmarkId || row.dataset.tabId; }
 function eligible(row: HTMLElement) {
@@ -89,9 +89,9 @@ function eligible(row: HTMLElement) {
   return !blocked.value && !document.hidden && row.isConnected && !row.closest("[inert], [aria-hidden='true']") && id && previewPages(b.state, id).length > 0;
 }
 function geometry(row: HTMLElement) {
-  const sidebar = row.closest(".sidebar"), page = document.querySelector(".page-area");
+  const sidebar = row.closest(".sidebar, .horizontal-bar"), page = document.querySelector(".page-area");
   if (!sidebar || !page) return;
-  return previewFrame(row.getBoundingClientRect(), sidebar.getBoundingClientRect(), page.getBoundingClientRect(), { width: innerWidth, height: innerHeight });
+  return previewFrame(row.getBoundingClientRect(), sidebar.getBoundingClientRect(), page.getBoundingClientRect(), { width: innerWidth, height: innerHeight }, b.settings.horizontalTabs);
 }
 function refresh() {
   if (rendered.value && !closing.value) b.send({ type: "tabPreviewRefresh", id: rendered.value });

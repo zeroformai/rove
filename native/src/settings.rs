@@ -108,6 +108,7 @@ pub struct Settings {
     pub search_engine: String,
     pub custom_search_template: String,
     pub search_suggestions: bool,
+    pub horizontal_tabs: bool,
     pub sidebar_right: bool,
     pub sidebar_density: String,
     pub large_space_names: bool,
@@ -152,6 +153,7 @@ impl Default for Settings {
             search_engine: "google".into(),
             custom_search_template: String::new(),
             search_suggestions: true,
+            horizontal_tabs: false,
             sidebar_right: false,
             sidebar_density: "standard".into(),
             large_space_names: true,
@@ -683,6 +685,16 @@ mod tests {
         restored.shortcuts.insert(SWAP_SPLIT_SHORTCUT.into(), None);
         restored.validate().unwrap();
         assert!(restored.action(&binding).is_none());
+    }
+
+    #[test]
+    fn horizontal_tabs_preserve_the_vertical_sidebar_preference() {
+        let mut settings: Settings = serde_json::from_str(r#"{"sidebarRight":true}"#).unwrap();
+        assert!(!settings.horizontal_tabs);
+        settings.horizontal_tabs = true;
+        let saved = serde_json::to_value(settings).unwrap();
+        assert_eq!(saved["horizontalTabs"], true);
+        assert_eq!(saved["sidebarRight"], true);
     }
 
     #[test]

@@ -149,6 +149,7 @@ export const useBrowser = defineStore("browser", () => {
   const websiteLanguageKey = "rove:website-language";
   const animationsKey = "rove:animation-overrides";
   const sidebarRightKey = "rove:sidebar-right";
+  const horizontalTabsKey = "rove:horizontal-tabs";
   const sidebarAnimationKey = "rove:sidebar-resize-animation";
   // Native preferences live in the session database. The standalone preview
   // stores its supported preferences locally.
@@ -169,6 +170,10 @@ export const useBrowser = defineStore("browser", () => {
       if (localStorage.getItem(sidebarRightKey) === "true")
         state.value.settings = settingsFor({ ...state.value.settings, sidebarRight: true });
     } catch { /* Keep the default left side. */ }
+    try {
+      if (localStorage.getItem(horizontalTabsKey) === "true")
+        state.value.settings = settingsFor({ ...state.value.settings, horizontalTabs: true });
+    } catch { /* Keep the default vertical tabs. */ }
     try {
       const saved = localStorage.getItem(SIDEBAR_DENSITY_STORAGE_KEY);
       if (saved) state.value.settings = settingsFor({ ...state.value.settings, sidebarDensity: sidebarDensityFor(saved) });
@@ -409,6 +414,9 @@ export const useBrowser = defineStore("browser", () => {
     watch(() => settings.value.sidebarRight, value => {
       try { localStorage.setItem(sidebarRightKey, String(value)); } catch { /* Keep the preference in memory. */ }
     });
+    watch(() => settings.value.horizontalTabs, value => {
+      try { localStorage.setItem(horizontalTabsKey, String(value)); } catch { /* Keep the preference in memory. */ }
+    });
     watch(() => settings.value.sidebarDensity, (value) => {
       try { localStorage.setItem(SIDEBAR_DENSITY_STORAGE_KEY, value); } catch { /* Keep the preference in memory. */ }
     });
@@ -576,7 +584,7 @@ export const useBrowser = defineStore("browser", () => {
     closeFind();
     if (peek.value) send({ type: "peekClose" });
     error.value = "";
-    if (state.value.sidebarCollapsed) send({ type: "sidebar" });
+    if (!settings.value.horizontalTabs && state.value.sidebarCollapsed) send({ type: "sidebar" });
     spaceCreation.value = { name: "", color: "graphite" };
   }
   watch(() => state.value.activeSpace, (id) => {
@@ -618,7 +626,7 @@ export const useBrowser = defineStore("browser", () => {
   // contained entirely in the sidebar doesn't need to hide those widgets.
   const sidebarContextMenu = computed(() => linux && Boolean(contextMenu.value) &&
     !contextMenuModal.value && !shellOverlay.value && !downloadsOpen.value &&
-    !splitControls.value && !state.value.sidebarCollapsed);
+    !splitControls.value && !state.value.sidebarCollapsed && !settings.value.horizontalTabs);
   watch(() => state.value.sidebarCollapsed, (collapsed) => {
     if (linux && collapsed) contextMenu.value = undefined;
   });
@@ -997,7 +1005,7 @@ export const useBrowser = defineStore("browser", () => {
       closeSpaceCreation();
     }
     // Reveal the sidebar trigger when opened from a page shortcut.
-    if (next && state.value.sidebarCollapsed) send({ type: "sidebar" });
+    if (next && !settings.value.horizontalTabs && state.value.sidebarCollapsed) send({ type: "sidebar" });
     downloadsOpen.value = next;
   }
   function closeDownloads() {

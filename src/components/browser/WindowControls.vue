@@ -116,7 +116,7 @@ function sendChrome() {
   const frame = style.backgroundImage === "none"
     ? style.backgroundColor
     : style.getPropertyValue("--frame-gradient-start").trim();
-  const hover = style.getPropertyValue(!props.split && !b.onboardingOpen ? "--separator" : "--hover").trim();
+  const hover = style.getPropertyValue(!props.split && !b.onboardingOpen && !b.settings.horizontalTabs ? "--separator" : "--hover").trim();
   const foreground = style.getPropertyValue("--icon").trim();
   const nextPalette = JSON.stringify([frame, hover, foreground]);
   if (nextPalette !== paletteKey) {
@@ -215,9 +215,10 @@ onBeforeUnmount(() => {
       <span class="app-logo" aria-hidden="true" />
       <span class="app-name">Rove</span>
     </div>
-    <PageToolbar v-if="!split && !b.onboardingOpen" data-chrome-motion="titlebar" />
+    <slot v-else-if="b.settings.horizontalTabs" />
+    <PageToolbar v-else-if="!split" data-chrome-motion="titlebar" />
     <div class="titlebar-actions">
-      <PinnedExtensions v-if="!split || !b.state.sidebarCollapsed" />
+      <PinnedExtensions v-if="!b.settings.horizontalTabs && (!split || !b.state.sidebarCollapsed)" />
       <div ref="buttons" class="window-controls" :class="{ 'caption-motion': !reduceMotion, 'web-caption': librarySlide }">
         <button :aria-label="b.t('最小化')" :data-tooltip="b.t('最小化')"
           @click="b.send({ type: 'window', action: 'minimize' })">

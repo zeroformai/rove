@@ -1,0 +1,132 @@
+.browser-shell.horizontal-tabs {
+  --titlebar-block: calc(40px + var(--chrome-inset));
+  --titlebar-height: 40px;
+  --toolbar-button: 32px;
+}
+.horizontal-tabs .browser-body {
+  height: calc(100% - var(--titlebar-block));
+  padding-top: 0;
+}
+.horizontal-tabs .page-area { margin-inline: var(--card-inset); transition: none; }
+.horizontal-tabs .sidebar + .page-area { margin-left: 0; }
+.horizontal-tabs .browser-toolbar { padding-inline: 4px 6px; }
+.browser-shell.horizontal-tabs > .titlebar .window-controls button {
+  width: clamp(28px, 6vw, 40px);
+}
+.horizontal-tabs > .titlebar .titlebar-actions { flex: none; }
+.horizontal-bar {
+  app-region: no-drag;
+  min-width: 0;
+  margin-top: var(--chrome-inset);
+  margin-inline: 6px clamp(20px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  --row-height: 30px;
+  --row-gap: 0px;
+  --row-padding-inline: 5px;
+  --row-padding-block: 3px;
+}
+.horizontal-bar .browser-menu-trigger { width: 62px; gap: 16px; }
+.horizontal-bar .browser-menu-trigger:has(.downloads-badge) { padding-right: 10px; }
+.horizontal-track, .horizontal-content, .horizontal-workspace, .horizontal-space,
+.horizontal-bar :is(.pinned-area, .tab-list, .pin-folder, .agent-pin-group[open]) {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.horizontal-track { min-width: 0; gap: 0; }
+.horizontal-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.horizontal-content { width: max-content; height: 36px; }
+.horizontal-bar :focus-visible { outline-offset: -2px; }
+.horizontal-bar .scroll-tabs { width: 22px; }
+.scroll-tabs:first-child svg { rotate: 90deg; }
+.scroll-tabs:last-child svg { rotate: -90deg; }
+.horizontal-workspace, .horizontal-bar :is(.pin-folder, .agent-pin-group) {
+  background: color-mix(in srgb, var(--ink) 5%, var(--field));
+  border-radius: 8px;
+  padding: 1px 2px;
+  gap: 1px;
+}
+.horizontal-space-name, .horizontal-bar .pin-folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  max-width: clamp(88px, 12vw, 168px);
+  padding-inline: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+.horizontal-space-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button.horizontal-space-name:hover { background: var(--hover); }
+.horizontal-bar .favorites {
+  display: flex;
+  padding: 0;
+  margin: 0;
+  gap: 2px;
+  overflow: visible;
+}
+.horizontal-bar .favorite-open {
+  height: 30px;
+  width: 34px;
+  border-radius: 7px;
+  background: transparent;
+}
+.horizontal-bar .favorite-open:has(> :nth-child(2)) { width: 50px; }
+.horizontal-bar .favorite-open .favicon { width: 16px; height: 16px; }
+.horizontal-bar .favorite-close { top: -1px; right: -1px; }
+.horizontal-bar .favorite-loaded::after { bottom: 1px; }
+.horizontal-bar :is(.favorite-drop-target, .pin-drop-target) { height: 30px; margin: 0; padding-inline: 8px; }
+.horizontal-bar .tab-list { min-height: 30px; }
+.horizontal-bar .tab-list:empty { min-width: 5px; }
+.horizontal-bar :is(.tab-row, .tab-drag-gap) { width: clamp(88px, 6.2vw, 112px); }
+.horizontal-bar .tab-row.selected { min-width: 112px; }
+.horizontal-bar .tab-row-split { width: clamp(184px, 18vw, 256px); }
+.horizontal-bar .tab-row:not(.selected, :hover, :focus-within) { color: color-mix(in srgb, var(--ink) 80%, transparent); }
+.horizontal-bar .tab-row:not(.selected, :hover, :focus-within) .tab-close,
+.horizontal-bar .tab-close:disabled { display: none; }
+.horizontal-bar .tab-label { gap: 6px; }
+.horizontal-bar .tab-row:not(.tab-row-split) .tab-close { margin-left: -4px; }
+.horizontal-bar .tab-title {
+  text-overflow: clip;
+  mask-image: linear-gradient(to right, black calc(100% - 6px), transparent);
+}
+.horizontal-bar .tab-row.selected .tab-title { font-weight: 500; }
+.horizontal-bar .tab-row:has(.agent-badge) { min-width: 170px; }
+.horizontal-bar .pin-folder-header { padding: 0; min-height: 30px; border: 0; }
+.horizontal-bar .pin-folder-tabs {
+  margin-left: 0;
+  padding-left: 4px;
+  border: 0;
+  position: relative;
+}
+.horizontal-bar .pin-folder-tabs::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 18px;
+  width: 1px;
+  background: var(--edge);
+}
+.horizontal-bar .pin-folder-icon[data-color="default"] { display: none; }
+.horizontal-bar .pin-folder-icon { width: 16px; height: 16px; }
+.horizontal-bar .pin-folder-toggle[aria-expanded="false"]::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 1px 1px 0 0;
+  rotate: 45deg;
+}
+@media (max-width: 600px) {
+  .horizontal-bar .browser-menu-trigger { width: 42px; gap: 5px; }
+  .horizontal-bar { gap: 2px; margin-left: 3px; }
+}

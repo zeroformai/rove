@@ -150,7 +150,7 @@ const pressIcon = useNavigationPress(reducedMotion);
   <div :class="pane ? 'pane-header' : 'browser-toolbar'" :data-window-drag="pane ? '' : undefined"
     @click.capture="pressIcon">
     <nav class="browser-navigation" :aria-label="b.t('网页导航')" data-window-control>
-      <button v-if="!pane || pane.id === b.active?.id" class="icon-button sidebar-focus-toggle"
+      <button v-if="!b.settings.horizontalTabs && (!pane || pane.id === b.active?.id)" class="icon-button sidebar-focus-toggle"
         :aria-label="b.t('完全收起或展开侧栏')" :aria-expanded="!b.state.sidebarCollapsed"
         :data-tooltip="b.shortcutTitle(sidebarLabel, 'sidebarFocus')" @click="b.send({ type: 'sidebarFocus' })">
         <Icon name="sidebar" :size="20" />
