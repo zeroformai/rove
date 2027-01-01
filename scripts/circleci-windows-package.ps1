@@ -54,7 +54,7 @@ if ((Get-FileHash -LiteralPath $inno -Algorithm SHA256).Hash -ne 'F780898E402FF8
 $innoRoot = Join-Path $tools 'inno'
 Expand-Archive -LiteralPath $inno -DestinationPath $innoRoot
 
-# CircleCI job numbers are not GitHub Canary build numbers.
+# CircleCI job numbers are not GitLab Canary pipeline numbers.
 $env:ROVE_CANARY_COMMIT = $null
 if ($env:CIRCLE_BRANCH -eq 'main' -and -not $env:CIRCLE_TAG) {
     if ($env:CIRCLE_SHA1 -notmatch '^[a-fA-F0-9]{40}$') { throw 'Missing CircleCI commit.' }

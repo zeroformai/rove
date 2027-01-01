@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import roveIcon from "../../../native/assets/icon.png";
-import { UPDATE_CHANNELS, UPDATE_SOURCES, isUpdateSource, updateChannelDetail } from "../../lib/settings";
+import { UPDATE_CHANNELS, isUpdateSource, isUpdateSourceFor, updateChannelDetail, updateSourcesFor } from "../../lib/settings";
 import { useBrowser } from "../../stores/browser";
 import Icon from "../common/Icon.vue";
 
@@ -20,6 +20,7 @@ const statusIcon = computed(() => {
 });
 const channelId = computed(() => `update-channel-${props.tabId}`);
 const sourceId = computed(() => `update-source-${props.tabId}`);
+const updateSources = computed(() => updateSourcesFor(b.settings.updateChannel));
 
 function changeChannel(event: Event) {
   const channel = (event.target as HTMLSelectElement).value;
@@ -27,7 +28,7 @@ function changeChannel(event: Event) {
 }
 function changeSource(event: Event) {
   const source = (event.target as HTMLSelectElement).value;
-  if (!isUpdateSource(source)) return;
+  if (!isUpdateSource(source) || !isUpdateSourceFor(b.settings.updateChannel, source)) return;
   const key = b.settings.updateChannel === "canary" ? "canaryUpdateSource" : "previewUpdateSource";
   b.send({ type: "settingsUpdate", settings: { ...b.settings, [key]: source } });
 }
@@ -50,7 +51,7 @@ function changeSource(event: Event) {
         </span>
         <div class="setting-description">
           <strong>{{ b.t('软件更新') }}</strong>
-          <p role="status">{{ b.message(b.updateStatus.message || (b.linux ? '检查 GitHub 上的 Linux Canary 更新。' : '检查所选通道是否有新版本。')) }}</p>
+          <p role="status">{{ b.message(b.updateStatus.message || (b.linux ? '检查 GitLab 上的 Linux Canary 更新。' : '检查所选通道是否有新版本。')) }}</p>
         </div>
         <div class="about-update-actions">
           <button v-if="b.updateStatus.phase === 'ready' && b.updateStatus.offerId" class="primary-button" @click="emit('confirmUpdate', b.updateStatus.offerId)">
@@ -108,7 +109,7 @@ function changeSource(event: Event) {
           :value="b.updateSource"
           @change="changeSource"
         >
-          <option v-for="[id, title] in UPDATE_SOURCES" :key="id" :value="id">{{ title }}</option>
+          <option v-for="[id, title] in updateSources" :key="id" :value="id">{{ title }}</option>
         </select>
       </div>
     </section>

@@ -747,7 +747,7 @@ impl App {
 
     fn update_status(&self, phase: &str, message: &str, version: Option<&str>, offer_id: Option<&str>) {
         self.emit(json!({"type":"updateStatus","phase":phase,"message":message,
-            "channel":"canary","source":"github","version":version,"offerId":offer_id}));
+            "channel":"canary","source":"gitlab","version":version,"offerId":offer_id}));
     }
 
     fn external_pane(&self, tab: &str) -> Option<Rect> {

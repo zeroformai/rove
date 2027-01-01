@@ -14,16 +14,13 @@ use std::{
     time::{Duration, Instant},
 };
 
-const FEED: &str = "https://raw.githubusercontent.com/zeroformai/rove/refs/heads/update-feed/updates.json";
-const ASSETS: &str = "https://github.com/zeroformai/rove/releases/download/canary";
-const LEGACY_ASSETS: &str = "https://github.com/haitang000/RoveBrowser/releases/download/canary";
+const GITLAB_HOST: &str = "git.fuckanthropic.today";
+const GITLAB_PROJECT: &str = "https://git.fuckanthropic.today/api/v4/projects/2";
 const MARKER: &str = ".rove-linux-portable";
 const MARKER_CONTENT: &str = "rove-linux-x64-v1\n";
 const CLEANUP_ARG: &str = "--rove-linux-update=";
 const PACKAGE_LIMIT: usize = 128 * 1024 * 1024;
 const BINARY_LIMIT: usize = 96 * 1024 * 1024;
-
-type Build = (u64, u64);
 
 pub enum Check {
     Current,
@@ -41,14 +38,19 @@ struct Release {
     asset: String,
     entry: String,
     checksum: String,
+    commit: String,
 }
 
-fn running_build() -> Option<Build> {
-    let positive = |value: &str| value.parse::<u64>().ok().filter(|run| *run > 0);
-    Some((
-        positive(option_env!("ROVE_CANARY_RUN")?)?,
-        positive(option_env!("ROVE_CANARY_ATTEMPT")?)?,
-    ))
+fn is_commit(sha: &str) -> bool {
+    sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn running_commit() -> Option<&'static str> {
+    option_env!("ROVE_CANARY_COMMIT").map(str::trim).filter(|sha| is_commit(sha))
+}
+
+fn running_pipeline() -> Option<u64> {
+    option_env!("ROVE_CANARY_RUN").and_then(|value| value.parse::<u64>().ok()).filter(|id| *id > 0)
 }
 
 fn token_is_valid(token: &str) -> bool {
@@ -56,7 +58,7 @@ fn token_is_valid(token: &str) -> bool {
 }
 
 fn portable_target() -> Result<PathBuf, String> {
-    if !cfg!(target_arch = "x86_64") || running_build().is_none() {
+    if !cfg!(target_arch = "x86_64") || running_commit().is_none() {
         return Err("此 Linux 构建不支持自动更新，请安装官方 Canary 便携包。".into());
     }
     let path = std::env::current_exe().map_err(|e| format!("无法定位当前 Rove：{e}"))?;
@@ -80,66 +82,72 @@ fn portable_target() -> Result<PathBuf, String> {
     Ok(path)
 }
 
-fn lookup(body: &[u8], installed: Build, commit: Option<&str>) -> Result<Option<Release>, String> {
-    const INVALID: &str = "无法读取 Linux Canary 更新清单。";
-    let feed: Value = serde_json::from_slice(body).map_err(|_| INVALID)?;
-    let entry = feed.get("canary").ok_or(INVALID)?;
-    if entry["tag_name"] != "canary" || entry["draft"] != false || entry["prerelease"] != true {
-        return Err(INVALID.into());
+fn pipeline_commits(body: &[u8]) -> Result<Vec<(u64, String)>, String> {
+    let data: Value = serde_json::from_slice(body).map_err(|_| "无法读取 GitLab 构建信息。")?;
+    let mut pipelines: Vec<_> = data.as_array().into_iter().flatten()
+        .filter(|pipeline| pipeline["ref"] == "main" && pipeline["status"] == "success")
+        .filter_map(|pipeline| {
+            let id = pipeline["id"].as_u64().filter(|id| *id > 0)?;
+            let sha = pipeline["sha"].as_str().filter(|sha| is_commit(sha))?.to_ascii_lowercase();
+            Some((id, sha))
+        })
+        .collect();
+    pipelines.sort_by(|a, b| b.0.cmp(&a.0));
+    pipelines.truncate(5);
+    if pipelines.is_empty() {
+        return Err("Canary 通道还没有构建。".into());
     }
-    let body = entry["body"].as_str().ok_or(INVALID)?;
-    let manifest = body.lines().find_map(|line|
-        line.strip_prefix("<!-- rove-canary: ")?.strip_suffix(" -->")
-    ).ok_or(INVALID)?;
-    let build: Value = serde_json::from_str(manifest).map_err(|_| INVALID)?;
-    let sequence = (
-        build["run"].as_u64().filter(|n| *n > 0).ok_or(INVALID)?,
-        build["attempt"].as_u64().filter(|n| *n > 0).ok_or(INVALID)?,
-    );
-    let same_commit = commit.map(str::trim)
-        .filter(|sha| sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit()))
-        .is_some_and(|sha| build["commit"].as_str().is_some_and(|remote| sha.eq_ignore_ascii_case(remote)));
-    if same_commit || sequence <= installed {
-        return Ok(None);
-    }
-    // The compiler-version string must not introduce separators or options
-    // into the release URL or the single archive member we extract.
-    let version = build["version"].as_str().filter(|s|
-        s.len() <= 64 && s.as_bytes().first().is_some_and(u8::is_ascii_digit)
-            && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"-.".contains(&c))
-    ).ok_or(INVALID)?;
-    let bundle = format!("Rove-{version}-linux-x64");
-    let name = format!("Rove-{version}-canary.{}.{}-linux-x64.tar.gz", sequence.0, sequence.1);
-    let asset_url = format!("{ASSETS}/{name}");
-    let asset = entry["assets"].as_array()
-        .and_then(|items| items.iter().find(|asset| asset["name"] == name))
-        .ok_or("这一版 Canary 还没有发布 Linux x64 更新包。")?;
-    // Accept the legacy link in the feed but fetch directly from the new slug.
-    // Otherwise GitHub's initial same-host redirect fails the CDN-only policy.
-    if asset["browser_download_url"] != asset_url
-        && asset["browser_download_url"] != format!("{LEGACY_ASSETS}/{name}")
-    {
-        return Err(INVALID.into());
-    }
-    let checksum = asset["digest"].as_str()
-        .and_then(|s| s.strip_prefix("sha256:"))
-        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-        .ok_or("Linux 更新包缺少 SHA-256 校验值。")?;
-    Ok(Some(Release {
-        version: format!("{version}-canary.{}.{}", sequence.0, sequence.1),
-        asset: asset_url,
-        entry: format!("{bundle}/rove"),
-        checksum: checksum.to_ascii_lowercase(),
-    }))
+    Ok(pipelines)
 }
 
-fn asset_redirect(from: &Url, location: &str) -> Option<Url> {
-    let url = from.join(location).ok()?;
-    (url.scheme() == "https"
+fn linux_job_id(body: &[u8], sha: &str) -> Option<u64> {
+    let data: Value = serde_json::from_slice(body).ok()?;
+    data.as_array()?.iter()
+        .find(|job| {
+            job["name"] == "linux-package" && job["status"] == "success" && job["ref"] == "main"
+                && job["commit"]["id"].as_str().is_none_or(|commit| commit.eq_ignore_ascii_case(sha))
+                && job["artifacts_file"]["filename"].as_str().is_some_and(|name| !name.is_empty())
+        })
+        .and_then(|job| job["id"].as_u64())
+        .filter(|id| *id > 0)
+}
+
+fn release_from_metadata(body: &[u8], expected_commit: &str, job: u64) -> Option<Release> {
+    let metadata: Value = serde_json::from_slice(body).ok()?;
+    let commit = metadata["commit"].as_str().filter(|sha| is_commit(sha))?;
+    if !commit.eq_ignore_ascii_case(expected_commit) {
+        return None;
+    }
+    let version = metadata["version"].as_str().filter(|version| {
+        !version.is_empty() && version.len() <= 64
+            && version.as_bytes().first().is_some_and(u8::is_ascii_digit)
+            && version.bytes().all(|c| c.is_ascii_alphanumeric() || b"-.".contains(&c))
+    })?;
+    let filename = format!("Rove-{version}-linux-x64.tar.gz");
+    if metadata["filename"].as_str() != Some(filename.as_str()) {
+        return None;
+    }
+    let checksum = metadata["sha256"].as_str()
+        .filter(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))?
+        .to_ascii_lowercase();
+    Some(Release {
+        version: version.to_owned(),
+        asset: format!("{GITLAB_PROJECT}/jobs/{job}/artifacts/release/{filename}"),
+        entry: format!("Rove-{version}-linux-x64/rove"),
+        checksum,
+        commit: commit.to_ascii_lowercase(),
+    })
+}
+
+fn allowed_gitlab_url(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some(GITLAB_HOST)
         && url.username().is_empty() && url.password().is_none() && url.port().is_none()
         && url.fragment().is_none()
-        && matches!(url.host_str(), Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com")))
-        .then_some(url)
+        && url.path().starts_with("/api/v4/projects/2/")
+        && (url.query().is_none()
+            || url.path().ends_with("/pipelines")
+            || url.path().ends_with("/jobs"))
 }
 
 fn read_update(task: &UpdateTask, mut input: impl Read, max: usize, deadline: Instant) -> Result<Vec<u8>, String> {
@@ -148,9 +156,9 @@ fn read_update(task: &UpdateTask, mut input: impl Read, max: usize, deadline: In
     loop {
         task.ensure_active()?;
         if Instant::now() >= deadline {
-            return Err("读取 GitHub 更新数据超时。".into());
+            return Err("读取 GitLab 更新数据超时。".into());
         }
-        let len = input.read(&mut buffer).map_err(|error| format!("无法读取 GitHub 更新数据：{error}"))?;
+        let len = input.read(&mut buffer).map_err(|error| format!("无法读取 GitLab 更新数据：{error}"))?;
         if len == 0 {
             return Ok(output);
         }
@@ -163,16 +171,19 @@ fn read_update(task: &UpdateTask, mut input: impl Read, max: usize, deadline: In
 
 fn fetch(task: &UpdateTask, url: &str, redirects: bool, seconds: u64, max: usize) -> Result<Vec<u8>, String> {
     // Use the same system HTTP/TLS stack as WebKitGTK. Never invoke an
-    // external executable; validate every GitHub CDN redirect before opening it.
+    // external executable; validate every GitLab redirect before opening it.
     let session = Session::new();
     session.set_timeout(seconds.min(20) as u32);
     session.set_user_agent("Rove Linux Updater");
     let mut url = Url::parse(url).map_err(|_| "Linux 更新地址无效。")?;
+    if !allowed_gitlab_url(&url) {
+        return Err("Linux 更新地址无效。".into());
+    }
     let deadline = Instant::now() + Duration::from_secs(seconds);
     for _ in 0..=4 {
         task.ensure_active()?;
         if Instant::now() >= deadline {
-            return Err("读取 GitHub 更新数据超时。".into());
+            return Err("读取 GitLab 更新数据超时。".into());
         }
         let msg = Message::new("GET", url.as_str()).map_err(|_| "Linux 更新地址无效。")?;
         msg.set_flags(MessageFlags::NO_REDIRECT);
@@ -181,9 +192,9 @@ fn fetch(task: &UpdateTask, url: &str, redirects: bool, seconds: u64, max: usize
             headers.replace("Accept-Encoding", "identity");
         }
         let body = session.send(&msg, None::<&gio::Cancellable>)
-            .map_err(|error| format!("无法连接 GitHub 更新服务：{error}"))?;
+            .map_err(|error| format!("无法连接 GitLab 更新服务：{error}"))?;
         let status = msg.status();
-        let headers = msg.response_headers().ok_or("GitHub 更新响应没有标头。")?;
+        let headers = msg.response_headers().ok_or("GitLab 更新响应没有标头。")?;
         if status == Status::Ok {
             if headers.content_length() > max as i64 {
                 return Err("更新数据超过大小上限。".into());
@@ -191,12 +202,13 @@ fn fetch(task: &UpdateTask, url: &str, redirects: bool, seconds: u64, max: usize
             return read_update(task, body.into_read(), max, deadline);
         }
         if !redirects || !matches!(status, Status::MovedPermanently | Status::Found | Status::SeeOther | Status::TemporaryRedirect | Status::PermanentRedirect) {
-            return Err(format!("GitHub 更新请求失败（{status:?}）。"));
+            return Err(format!("GitLab 更新请求失败（{status:?}）。"));
         }
-        url = headers.one("Location").and_then(|location| asset_redirect(&url, &location))
+        url = headers.one("Location").and_then(|location| url.join(&location).ok())
+            .filter(allowed_gitlab_url)
             .ok_or("拒绝未经验证的 Linux 更新下载地址。")?;
     }
-    Err("GitHub 更新下载重定向次数过多。".into())
+    Err("GitLab 更新下载重定向次数过多。".into())
 }
 
 struct TempFile(PathBuf);
@@ -251,34 +263,64 @@ fn unpack(archive: &[u8], release: &Release) -> Result<Vec<u8>, String> {
 
 pub fn check(task: &UpdateTask, progress: impl FnOnce(&str)) -> Result<Check, String> {
     portable_target()?;
-    let installed = running_build().ok_or("无法识别当前 Canary 构建。")?;
-    let metadata = fetch(task, FEED, false, 20, 1024 * 1024)?;
-    let Some(release) = lookup(&metadata, installed, option_env!("ROVE_CANARY_COMMIT"))? else {
-        return Ok(Check::Current);
-    };
-    task.ensure_active()?;
-    progress(&release.version);
-    let cache_key = format!("linux-{}", release.version);
-    let cached = crate::update_cache::open(&cache_key, PACKAGE_LIMIT as u64).and_then(|mut file| {
-        let mut archive = Vec::new();
-        file.read_to_end(&mut archive).ok()?;
-        unpack(&archive, &release).ok()
-    });
-    let binary = match cached {
-        Some(binary) => binary,
-        None => {
-            let archive = fetch(task, &release.asset, true, 180, PACKAGE_LIMIT)?;
-            task.ensure_active()?;
-            let binary = unpack(&archive, &release)?;
-            crate::update_cache::store(&cache_key, |file| file.write_all(&archive));
-            binary
+    let installed = running_commit().ok_or("无法识别当前 Canary 构建。")?;
+    let installed_pipeline = running_pipeline();
+    let pipelines_url = format!(
+        "{GITLAB_PROJECT}/pipelines?ref=main&status=success&order_by=id&sort=desc&per_page=5"
+    );
+    let data = fetch(task, &pipelines_url, false, 20, 1024 * 1024)?;
+    let pipelines = pipeline_commits(&data)?;
+    let mut last_error = None;
+    for (pipeline, sha) in pipelines {
+        if installed_pipeline.is_some_and(|current| current > pipeline) {
+            return Ok(Check::Current);
         }
-    };
-    Ok(Check::Ready(Download {
-        id: uuid::Uuid::new_v4().simple().to_string(),
-        version: release.version,
-        binary,
-    }))
+        if sha.eq_ignore_ascii_case(installed) {
+            return Ok(Check::Current);
+        }
+        let jobs_url = format!("{GITLAB_PROJECT}/pipelines/{pipeline}/jobs?per_page=50");
+        let jobs = match fetch(task, &jobs_url, false, 20, 1024 * 1024) {
+            Ok(jobs) => jobs,
+            Err(error) => { last_error = Some(error); continue; }
+        };
+        let Some(job) = linux_job_id(&jobs, &sha) else { continue; };
+        let metadata_url = format!("{GITLAB_PROJECT}/jobs/{job}/artifacts/release/ROVE-CANARY.json");
+        let metadata = match fetch(task, &metadata_url, false, 20, 16 * 1024) {
+            Ok(metadata) => metadata,
+            Err(error) => { last_error = Some(error); continue; }
+        };
+        let Some(release) = release_from_metadata(&metadata, &sha, job) else {
+            last_error = Some("无法读取 GitLab Canary 构建信息。".into());
+            continue;
+        };
+        task.ensure_active()?;
+        progress(&release.version);
+        let cache_key = format!("linux-gitlab-{}", release.commit);
+        let cached = crate::update_cache::open(&cache_key, PACKAGE_LIMIT as u64).and_then(|mut file| {
+            let mut archive = Vec::new();
+            file.read_to_end(&mut archive).ok()?;
+            unpack(&archive, &release).ok()
+        });
+        let binary = match cached {
+            Some(binary) => binary,
+            None => {
+                let archive = fetch(task, &release.asset, true, 180, PACKAGE_LIMIT)?;
+                task.ensure_active()?;
+                let binary = unpack(&archive, &release)?;
+                crate::update_cache::store(&cache_key, |file| file.write_all(&archive));
+                binary
+            }
+        };
+        return Ok(Check::Ready(Download {
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            version: release.version,
+            binary,
+        }));
+    }
+    match last_error {
+        Some(error) => Err(error),
+        None => Err("这一版 Canary 还没有发布 Linux x64 更新包。".into()),
+    }
 }
 
 pub struct Restart {
@@ -341,41 +383,61 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn feed(digest: &str, url: &str) -> Vec<u8> {
-        serde_json::to_vec(&json!({"canary":{
-            "tag_name":"canary", "draft":false, "prerelease":true,
-            "body":"<!-- rove-canary: {\"version\":\"0.1.5\",\"run\":50,\"attempt\":2,\"commit\":\"f99534f3508fdff6f7d17faf0a28d7cb54c99e38\"} -->",
-            "assets":[{"name":"Rove-0.1.5-canary.50.2-linux-x64.tar.gz","digest":digest,"browser_download_url":url}]
-        }})).unwrap()
+    #[test]
+    fn pipelines_and_linux_jobs_only_accept_successful_main_builds() {
+        let sha = "f99534f3508fdff6f7d17faf0a28d7cb54c99e38";
+        let pipelines = serde_json::to_vec(&json!([
+            {"id": 1, "ref": "main", "status": "failed", "sha": sha},
+            {"id": 2, "ref": "feature", "status": "success", "sha": sha},
+            {"id": 3, "ref": "main", "status": "success", "sha": sha.to_ascii_uppercase()}
+        ])).unwrap();
+        assert_eq!(pipeline_commits(&pipelines).unwrap(), vec![(3, sha.into())]);
+        let jobs = serde_json::to_vec(&json!([
+            {"id": 5, "name": "frontend", "status": "success", "ref": "main"},
+            {"id": 6, "name": "linux-package", "status": "success", "ref": "main",
+             "commit": {"id": sha}, "artifacts_file": {"filename": "x64.zip"}}
+        ])).unwrap();
+        assert_eq!(linux_job_id(&jobs, sha), Some(6));
+        assert_eq!(linux_job_id(&jobs, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), None);
     }
 
     #[test]
-    fn newer_runs_and_attempts_only_accept_exact_linux_assets_with_a_digest() {
-        let digest = format!("sha256:{}", "ab".repeat(32));
-        let url = format!("{ASSETS}/Rove-0.1.5-canary.50.2-linux-x64.tar.gz");
-        let valid = feed(&digest, &url);
-        let same = Some("F99534F3508FDFF6F7D17FAF0A28D7CB54C99E38");
-        assert!(lookup(&valid, (49, 1), same).unwrap().is_none());
-        assert!(lookup(&valid, (50, 1), same).unwrap().is_none());
-        assert!(lookup(&valid, (50, 2), None).unwrap().is_none());
-        assert!(lookup(&valid, (51, 1), None).unwrap().is_none());
-        let release = lookup(&valid, (50, 1), None).unwrap().unwrap();
-        assert_eq!(release.entry, "Rove-0.1.5-linux-x64/rove");
-        assert_eq!(release.version, "0.1.5-canary.50.2");
-        assert_eq!(release.asset, url);
-        let legacy = format!("{LEGACY_ASSETS}/Rove-0.1.5-canary.50.2-linux-x64.tar.gz");
-        assert_eq!(lookup(&feed(&digest, &legacy), (50, 1), None).unwrap().unwrap().asset, url);
-        assert!(lookup(&feed(&digest, &(legacy + "?different")), (50, 1), None).is_err());
-        assert!(lookup(&feed("", &url), (49, 5), None).is_err());
-        assert!(lookup(&feed(&digest, "https://example.org/rove.tar.gz"), (49, 5), None).is_err());
+    fn canary_metadata_requires_a_matching_commit_and_safe_filename() {
+        let sha = "f99534f3508fdff6f7d17faf0a28d7cb54c99e38";
+        let digest = "ab".repeat(32);
+        let valid = serde_json::to_vec(&json!({
+            "commit": sha, "version": "0.2.0-beta3",
+            "filename": "Rove-0.2.0-beta3-linux-x64.tar.gz", "sha256": digest
+        })).unwrap();
+        let release = release_from_metadata(&valid, sha, 707).unwrap();
+        assert_eq!(release.entry, "Rove-0.2.0-beta3-linux-x64/rove");
+        assert_eq!(release.version, "0.2.0-beta3");
+        assert_eq!(release.checksum, digest);
+        assert_eq!(release.asset, "https://git.fuckanthropic.today/api/v4/projects/2/jobs/707/artifacts/release/Rove-0.2.0-beta3-linux-x64.tar.gz");
+        assert!(release_from_metadata(&valid, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 707).is_none());
+        for invalid in [
+            json!({"commit": sha, "version": "0.2.0", "filename": "../Rove-0.2.0-linux-x64.tar.gz", "sha256": digest}),
+            json!({"commit": sha, "version": "0.2.0", "filename": "Rove-0.2.0-linux-x64.tar.gz", "sha256": "bad"}),
+            json!({"commit": "bad", "version": "0.2.0", "filename": "Rove-0.2.0-linux-x64.tar.gz", "sha256": digest}),
+        ] {
+            assert!(release_from_metadata(&serde_json::to_vec(&invalid).unwrap(), sha, 707).is_none());
+        }
     }
 
     #[test]
-    fn restricts_cdn_redirects_and_caps_response_bytes() {
-        let initial = Url::parse(ASSETS).unwrap();
-        assert!(asset_redirect(&initial, "https://release-assets.githubusercontent.com/asset?signed=1").is_some());
-        for bad in ["http://release-assets.githubusercontent.com/asset", "https://release-assets.githubusercontent.com.evil.test/asset", "https://name@release-assets.githubusercontent.com/asset", "https://release-assets.githubusercontent.com:444/asset", "/unexpected"] {
-            assert!(asset_redirect(&initial, bad).is_none());
+    fn restricts_gitlab_urls_and_caps_response_bytes() {
+        assert!(allowed_gitlab_url(&Url::parse("https://git.fuckanthropic.today/api/v4/projects/2/pipelines?ref=main&status=success").unwrap()));
+        assert!(allowed_gitlab_url(&Url::parse("https://git.fuckanthropic.today/api/v4/projects/2/pipelines/7/jobs?per_page=50").unwrap()));
+        assert!(allowed_gitlab_url(&Url::parse("https://git.fuckanthropic.today/api/v4/projects/2/jobs/7/artifacts/release/ROVE-CANARY.json").unwrap()));
+        for bad in [
+            "http://git.fuckanthropic.today/api/v4/projects/2/pipelines",
+            "https://git.fuckanthropic.today.evil.test/api/v4/projects/2/pipelines",
+            "https://user@git.fuckanthropic.today/api/v4/projects/2/pipelines",
+            "https://git.fuckanthropic.today/api/v4/projects/3/pipelines",
+            "https://hub.haitang000.cn/api/v4/projects/2/pipelines",
+            "https://git.fuckanthropic.today/api/v4/projects/2/jobs/7/artifacts/release/x.zip?token=bad",
+        ] {
+            assert!(!allowed_gitlab_url(&Url::parse(bad).unwrap()), "{bad}");
         }
         let deadline = Instant::now() + Duration::from_secs(10);
         assert_eq!(read_update(&UpdateTask::default(), b"test".as_slice(), 4, deadline).unwrap(), b"test");
@@ -383,12 +445,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "downloads the public Canary asset from GitHub"]
-    fn live_feed_and_archive_without_external_tools() {
-        let metadata = fetch(&UpdateTask::default(), FEED, false, 20, 1024 * 1024).unwrap();
-        let release = lookup(&metadata, (0, 0), None).unwrap().unwrap();
-        let archive = fetch(&UpdateTask::default(), &release.asset, true, 90, PACKAGE_LIMIT).unwrap();
-        assert!(unpack(&archive, &release).is_ok());
+    #[ignore = "queries the public Canary pipelines on GitLab"]
+    fn live_gitlab_metadata_without_external_tools() {
+        let url = format!("{GITLAB_PROJECT}/pipelines?ref=main&status=success&order_by=id&sort=desc&per_page=5");
+        let metadata = fetch(&UpdateTask::default(), &url, false, 20, 1024 * 1024).unwrap();
+        assert!(!pipeline_commits(&metadata).unwrap().is_empty());
     }
 
     #[test]
@@ -407,6 +468,7 @@ mod tests {
             asset: String::new(),
             entry: entry.into(),
             checksum: format!("{:x}", Sha256::digest(&archive)),
+            commit: String::new(),
         };
         assert!(unpack(&archive, &release).is_err());
     }
@@ -430,10 +492,11 @@ mod tests {
         }
         let archive = builder.into_inner().unwrap().finish().unwrap();
         let mut release = Release {
-            version: "0.1.5-canary.50.2".into(),
+            version: "0.1.5".into(),
             asset: String::new(),
             entry: "Rove-0.1.5-linux-x64/rove".into(),
             checksum: "00".repeat(32),
+            commit: String::new(),
         };
         assert!(unpack(&archive, &release).is_err());
         release.checksum = format!("{:x}", Sha256::digest(&archive));

@@ -8,7 +8,7 @@ and manifest under `rove/` in the two packaging jobs.
 Each manifest identifies the exact commit, release ref, version and platform,
 and records the SHA-256 and byte length of each expected file. Preview tags must
 match the version in `package.json`; CircleCI job numbers must not be compared
-to the GitHub Canary sequence.
+to the GitLab Canary pipeline sequence.
 
 These job artifacts are not a public update feed. Keep CircleCI credentials
 out of the repository, binaries, URLs and release inputs given to the client.

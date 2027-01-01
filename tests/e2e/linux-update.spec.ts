@@ -25,7 +25,7 @@ test("Linux About downloads first and installs only after confirmation", async (
   const offerId = "ae6821ea1f994111943d7f999b5b63f6";
   const status = (phase: string, message: string) => page.evaluate(
     data => window.dispatchEvent(new MessageEvent("message", { data })),
-    { type: "updateStatus", phase, channel: "canary", source: "github",
+    { type: "updateStatus", phase, channel: "canary", source: "gitlab",
       message, version: "0.1.5-canary.50.2", offerId },
   );
   await status("downloading", "发现新版本，正在下载 Linux 更新…");

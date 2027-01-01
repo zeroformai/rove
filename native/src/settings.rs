@@ -182,7 +182,7 @@ impl Default for Settings {
             auto_check_updates: true,
             update_channel: default_update_channel().into(),
             preview_update_source: UpdateSource::default(),
-            canary_update_source: UpdateSource::default(),
+            canary_update_source: UpdateSource::Gitlab,
             shortcuts: HashMap::new(),
         }
     }
@@ -244,7 +244,14 @@ fn encode(value: &str) -> String {
 }
 impl Settings {
     pub fn update_source(&self) -> UpdateSource {
-        if self.update_channel == "canary" { self.canary_update_source } else { self.preview_update_source }
+        if self.update_channel == "canary" {
+            match self.canary_update_source {
+                UpdateSource::Github => UpdateSource::Gitlab,
+                source => source,
+            }
+        } else {
+            self.preview_update_source
+        }
     }
 
     pub fn repair(&mut self) {
@@ -293,6 +300,9 @@ impl Settings {
         }
         if self.update_channel != "preview" && self.update_channel != "canary" {
             self.update_channel = "preview".into();
+        }
+        if self.update_channel == "canary" && self.canary_update_source == UpdateSource::Github {
+            self.canary_update_source = UpdateSource::Gitlab;
         }
     }
     pub fn validate(&mut self) -> Result<(), String> {
@@ -693,6 +703,22 @@ mod tests {
         let mut settings: Settings = serde_json::from_str(r#"{"updateChannel":"nightly"}"#).unwrap();
         settings.validate().unwrap();
         assert_eq!(settings.update_channel, "preview");
+    }
+    #[test]
+    fn canary_defaults_to_gitlab_and_never_downloads_from_github() {
+        let settings: Settings = serde_json::from_str(r#"{"updateChannel":"canary"}"#).unwrap();
+        assert_eq!(settings.canary_update_source, UpdateSource::Gitlab);
+        assert_eq!(settings.update_source(), UpdateSource::Gitlab);
+        let mut legacy: Settings = serde_json::from_str(
+            r#"{"updateChannel":"canary","canaryUpdateSource":"github"}"#,
+        ).unwrap();
+        assert_eq!(legacy.update_source(), UpdateSource::Gitlab);
+        legacy.validate().unwrap();
+        assert_eq!(legacy.canary_update_source, UpdateSource::Gitlab);
+        let drive: Settings = serde_json::from_str(
+            r#"{"updateChannel":"canary","canaryUpdateSource":"googleDrive"}"#,
+        ).unwrap();
+        assert_eq!(drive.update_source(), UpdateSource::GoogleDrive);
     }
     #[test]
     fn deleting_space_keeps_shared_favorites_and_breaks_stale_splits() {

@@ -254,7 +254,7 @@ export const defaultSettings = (): Settings => ({
   autoCheckUpdates: true,
   updateChannel: "preview",
   previewUpdateSource: "github",
-  canaryUpdateSource: "github",
+  canaryUpdateSource: "gitlab",
   shortcuts: {},
 });
 export const WEBSITE_LANGUAGES = [
@@ -274,16 +274,29 @@ export const UPDATE_SOURCES = [
   ["googleDrive", "Google Drive"],
   ["gitlab", "GitLab"],
 ] as const;
+export const CANARY_UPDATE_SOURCES = [
+  ["googleDrive", "Google Drive"],
+  ["gitlab", "GitLab"],
+] as const;
 export type UpdateSource = (typeof UPDATE_SOURCES)[number][0];
 export function isUpdateSource(source: unknown): source is UpdateSource {
   return UPDATE_SOURCES.some(([id]) => id === source);
 }
+export function updateSourcesFor(channel: UpdateChannel) {
+  return channel === "canary" ? CANARY_UPDATE_SOURCES : UPDATE_SOURCES;
+}
+export function isUpdateSourceFor(channel: UpdateChannel, source: unknown): source is UpdateSource {
+  return updateSourcesFor(channel).some(([id]) => id === source);
+}
 export function updateSourceFor(settings: Settings): UpdateSource {
-  return settings.updateChannel === "canary" ? settings.canaryUpdateSource : settings.previewUpdateSource;
+  if (settings.updateChannel === "canary") {
+    return settings.canaryUpdateSource === "github" ? "gitlab" : settings.canaryUpdateSource;
+  }
+  return settings.previewUpdateSource;
 }
 export function updateChannelDetail(channel: UpdateChannel): string {
   return channel === "canary"
-    ? "Canary 跟随 main 分支的最新构建。"
+    ? "Canary 跟随 GitLab main 分支的最新构建。"
     : "Preview 跟随带版本号的正式发布和预发布。";
 }
 export function settingsFor(value?: Partial<Settings>): Settings {
@@ -311,8 +324,8 @@ export function settingsFor(value?: Partial<Settings>): Settings {
   if (!READ_ALOUD_RATES.some(([rate]) => rate === settings.readAloudRate)) settings.readAloudRate = 0;
   settings.autoCheckUpdates = settings.autoCheckUpdates !== false;
   settings.updateChannel = settings.updateChannel === "canary" ? "canary" : "preview";
-  if (!isUpdateSource(settings.previewUpdateSource)) settings.previewUpdateSource = "github";
-  if (!isUpdateSource(settings.canaryUpdateSource)) settings.canaryUpdateSource = "github";
+  if (!isUpdateSourceFor("preview", settings.previewUpdateSource)) settings.previewUpdateSource = "github";
+  if (!isUpdateSourceFor("canary", settings.canaryUpdateSource)) settings.canaryUpdateSource = "gitlab";
   return settings;
 }
 export function isSettingsUrl(value = ""): boolean {

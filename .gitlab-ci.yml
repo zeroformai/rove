@@ -74,12 +74,27 @@ linux-package:
       registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
       EOF
   script:
-    - bash scripts/package-linux.sh
+    - |
+      if [ -n "$CI_COMMIT_BRANCH" ] && [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        export ROVE_CANARY_COMMIT="$CI_COMMIT_SHA"
+        export ROVE_CANARY_RUN="$CI_PIPELINE_ID"
+      fi
+      bash scripts/package-linux.sh
+    - |
+      if [ -n "$CI_COMMIT_BRANCH" ] && [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        version=$(node -p 'require("./package.json").version')
+        archive="release/Rove-$version-linux-x64.tar.gz"
+        checksum=$(cut -d ' ' -f 1 "$archive.sha256")
+        printf '{"commit":"%s","version":"%s","filename":"%s","sha256":"%s"}\n' \
+          "$CI_COMMIT_SHA" "$version" "$(basename "$archive")" "$checksum" \
+          > release/ROVE-CANARY.json
+      fi
   artifacts:
     name: "$CI_PROJECT_NAME-$CI_COMMIT_SHORT_SHA-linux-x64"
     paths:
       - release/Rove-*-linux-x64.tar.gz
       - release/Rove-*-linux-x64.tar.gz.sha256
+      - release/ROVE-CANARY.json
     expire_in: 1 month
 
 # Mirrors .github/workflows/release.yml: build the x64 MSVC release with the
@@ -223,7 +238,8 @@ windows-installer:
       }
       if (-not $env:CI_COMMIT_TAG -and $env:CI_COMMIT_BRANCH -eq $env:CI_DEFAULT_BRANCH) {
         $env:ROVE_CANARY_COMMIT = $env:CI_COMMIT_SHA
-        Remove-Item Env:ROVE_CANARY_RUN -ErrorAction SilentlyContinue
+        $env:ROVE_CANARY_RUN = $env:CI_PIPELINE_ID
+        Remove-Item Env:ROVE_CANARY_ATTEMPT -ErrorAction SilentlyContinue
       }
       cargo build --release --locked --manifest-path native/Cargo.toml --target $env:ROVE_TARGET
       if ($LASTEXITCODE -ne 0) { throw 'Native release build failed.' }

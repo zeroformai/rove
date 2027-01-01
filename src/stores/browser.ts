@@ -420,7 +420,7 @@ export const useBrowser = defineStore("browser", () => {
   const reportedUpdate = ref<UpdateStatus>(idleUpdate);
   const updateSource = computed(() => updateSourceFor(settings.value));
   const platformUpdateChannel = computed(() => linux ? "canary" : settings.value.updateChannel);
-  const platformUpdateSource = computed(() => linux ? "github" : updateSource.value);
+  const platformUpdateSource = computed(() => linux ? "gitlab" : updateSource.value);
   const updateStatus = computed(() =>
     reportedUpdate.value.channel === platformUpdateChannel.value
       && reportedUpdate.value.source === platformUpdateSource.value ? reportedUpdate.value : idleUpdate,

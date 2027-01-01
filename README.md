@@ -44,7 +44,7 @@
    | Fedora | `sudo dnf install gtk3 webkit2gtk4.1` |
    | Arch Linux | `sudo pacman -S --needed gtk3 webkit2gtk-4.1` |
 
-2. 从 [Canary 发布页](https://github.com/haitang000/RoveBrowser/releases/tag/canary) 下载 `.tar.gz` 便携包和对应的 `.sha256` 文件，放在同一目录。
+2. 打开 [GitLab 流水线](https://git.fuckanthropic.today/haitang000/RoveBrowser/-/pipelines)，进入 `main` 最近一次成功流水线的 `linux-package` 任务，下载 `.tar.gz` 便携包和对应的 `.sha256` 文件，放在同一目录。
 3. 在该目录打开终端，把下面的「版本号」换成文件名中的实际版本号。校验通过后，命令会解压并启动 Rove。
 
    ```sh

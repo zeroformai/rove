@@ -978,7 +978,8 @@ test("about is a separate, searchable settings pane with both update channels", 
   await expect(page.locator(".settings-page")).toContainText("GitHub");
   await channel.selectOption("canary");
   await expect(page.locator(".settings-page")).toContainText("main 分支的最新构建");
-  await expect(page.locator(".settings-page")).toContainText("Google Drive");
+  await expect(page.locator(".settings-page")).toContainText("GitLab");
+  await expect(page.getByRole("combobox", { name: "更新来源" }).locator("option")).toHaveText(["Google Drive", "GitLab"]);
   await page.getByRole("button", { name: "检查更新", exact: true }).click();
   await expect(page.locator(".settings-page")).toContainText("请在 Rove 桌面版中检查更新");
   await page.setViewportSize({ width: 480, height: 640 });
@@ -993,7 +994,13 @@ test("Preview and Canary each remember a download source", async ({ page }) => {
   await expect(source).toHaveValue("github");
   await source.selectOption("googleDrive");
   await channel.selectOption("canary");
-  await expect(source).toHaveValue("github");
+  await expect(source.locator("option")).toHaveText(["Google Drive", "GitLab"]);
+  await expect(source).toHaveValue("gitlab");
+  await source.selectOption("googleDrive");
+  await channel.selectOption("preview");
+  await expect(source).toHaveValue("googleDrive");
+  await channel.selectOption("canary");
+  await expect(source).toHaveValue("googleDrive");
   await source.selectOption("gitlab");
   await channel.selectOption("preview");
   await expect(source).toHaveValue("googleDrive");
