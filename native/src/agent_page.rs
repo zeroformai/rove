@@ -410,6 +410,7 @@ fn decode_result(value: &mut Value) -> Result<Value, &'static str> {
         Some("page_changed") => Err("page_changed"),
         Some("page_not_ready") => Err("page_not_ready"),
         Some("tab_not_visible") => Err("tab_not_visible"),
+        Some("frame_not_visible") => Err("frame_not_visible"),
         Some("stale_snapshot") => Err("stale_snapshot"),
         Some("stale_frame") => Err("stale_frame"),
         Some("stale_element") => Err("stale_element"),

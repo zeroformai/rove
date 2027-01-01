@@ -48,7 +48,7 @@ pub fn config(profile: &Path, format: McpConfigFormat) -> io::Result<String> {
         }
         McpConfigFormat::Prompt => {
             return Ok(format!(
-                "Connect this client to Rove and verify the connection. Use an existing rove MCP server first. If missing, use the client's supported setup flow to add only rove as a local stdio server. Preserve other settings, adapt the JSON to the client's format, and ask before replacing a conflicting entry. If you cannot configure MCP, give me the exact steps for this client.\n{}\n\nCall rove_status with agent (your display name) and action (a short description in my language, without secrets). Include both fields on every call. Report the result and stop after verification unless I requested a browser task. If only rove_shared_tab is available for verification, tab_not_shared also confirms a working connection. Never change site permissions for setup.\n\nFor browser tasks use Rove first. Do not use Chrome or another browser MCP when Rove is available. Do not silently switch browsers. Use rove_open_tab with an HTTP(S) URL when a new tab is needed. Call rove_shared_tab, then rove_snapshot. If the tab is not shared, ask me to select Allow MCP to use this tab in the browser menu. Ask before consequential actions.",
+                "Connect this client to Rove and verify the connection. Use an existing rove MCP server first. If missing, use the client's supported setup flow to add only rove as a local stdio server. Preserve other settings, adapt the JSON to the client's format, and ask before replacing a conflicting entry. If you cannot configure MCP, give me the exact steps for this client.\n{}\n\nCall rove_status with agent (your display name) and action (a short description in my language, without secrets). Include both fields on every call. Check that rove_frames is listed and rove_fill accepts frame. A connected browser may still be using an older MCP helper. If the tools are missing or helperVersion differs from browserVersion, compare the configured command with the path above and reload the MCP client. Report the result and stop after verification unless I requested a browser task. Never change site permissions for setup.\n\nFor browser tasks use Rove first. Do not use Chrome or another browser MCP when Rove is available. Do not silently switch browsers. Use rove_open_tab with an HTTP(S) URL when a new tab is needed. Call rove_shared_tab, then rove_snapshot. If the tab is not shared, ask me to select Allow MCP to use this tab in the browser menu. Ask before consequential actions.",
                 serde_json::to_string_pretty(&json!({"mcpServers":{"rove":{"command":command,"args":args}}}))?
             ))
         }
@@ -80,6 +80,7 @@ fn mcp_configs_share_command_and_profile() {
     assert!(prompt.contains("rove_open_tab"));
     assert!(prompt.contains("rove_shared_tab"));
     assert!(prompt.contains("rove_status"));
+    assert!(prompt.contains("rove_frames"));
     assert!(prompt.contains(&config(&profile, McpConfigFormat::Json).unwrap()));
     assert!(prompt.contains("Do not use Chrome"));
     assert!(prompt.contains("Do not silently switch"));
@@ -274,7 +275,12 @@ fn rpc(profile: &Path, message: Value) -> Option<Value> {
                 return Some(rpc_error(id, -32602, "Unknown tool or invalid arguments"));
             };
             match call_when_visible(&command, |cmd| bridge_call(profile, cmd)) {
-                Ok(response) if response["status"] == "ok" => {
+                Ok(mut response) if response["status"] == "ok" => {
+                    // An older stdio process can reconnect to a newer browser.
+                    // The helper owns the tool schemas, including the frame argument.
+                    if command["op"] == "codex_status" {
+                        response["result"]["helperVersion"] = json!(env!("CARGO_PKG_VERSION"));
+                    }
                     let block = if command["op"] == "codex_screenshot" {
                         let Some(data) = response["result"]["data"].as_str().filter(|s| !s.is_empty()) else {
                             return Some(rpc_error(id, -32603, "Invalid screenshot response"));
@@ -298,6 +304,8 @@ fn rpc(profile: &Path, message: Value) -> Option<Value> {
                         "site_blocked" => "This website is blocked in Rove's AI Agent settings.",
                         "tab_not_visible" => "Close overlays or Peek previews and check the active tab in Rove. Check rove_shared_tab again before continuing.",
                         "page_not_ready" => "Wait for the page to finish loading and read a fresh snapshot.",
+                        "frame_not_visible" => "Restore the embedded app in the shared tab, then call rove_frames and rove_snapshot again.",
+                        "stale_frame" => "Call rove_frames again and use the new frame reference for both the snapshot and the action.",
                         "screenshot_failed" => "Rove could not capture the shared page. Wait briefly and try again.",
                         "stale_snapshot" | "page_changed" => {
                             "Read a fresh page snapshot before retrying."
@@ -339,7 +347,7 @@ fn tools() -> Vec<Value> {
             json!({"id":id}), json!(["id"]), true),
         tool("rove_frames", "List iframe references in the shared tab. Use a returned frame reference with snapshot and element tools to work inside that frame.",
             json!({"id":id}), json!(["id"]), true),
-        tool("rove_snapshot", "Read visible text and actionable elements in the shared tab or a selected iframe.",
+        tool("rove_snapshot", "Read visible text and actionable elements. For embedded apps, use rove_frames and pass the same frame to rove_snapshot and subsequent element tools.",
             json!({"id":id,"frame":frame,"offset":{"type":"integer","minimum":0,"maximum":u32::MAX}}), json!(["id"]), true),
         tool("rove_click", "Click an element from the latest snapshot. Confirm actions with lasting effects.",
             json!({"id":id,"frame":frame,"snapshot":snapshot,"element":element}), json!(["id","snapshot","element"]), false),

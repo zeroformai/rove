@@ -23,7 +23,9 @@ Windows 版 Rove 内置本地 stdio MCP 服务。客户端通过 `Rove.exe --mcp
 
 ## 检查连接
 
-让 Agent 调用 `rove_status`，例如传入 `{"agent":"Codex","action":"检查连接"}`。成功时返回 `connected: true` 和浏览器版本，不读取标签页信息，也不会授予网站访问权。「设置 → AI Agent」会显示本次启动以来最近一次检查成功的时间和 Agent 自报名称。
+让 Agent 调用 `rove_status`，例如传入 `{"agent":"Codex","action":"检查连接"}`。成功时返回 `connected: true`、浏览器版本 `browserVersion` 和 MCP 进程版本 `helperVersion`，不读取标签页信息，也不会授予网站访问权。「设置 → AI Agent」会显示本次启动以来最近一次检查成功的时间和 Agent 自报名称。
+
+旧版 MCP 进程也能连接新版浏览器。若版本不一致、工具列表中没有 `rove_frames`，或 `rove_fill` 不接受 `frame` 参数，请比对客户端的 `command` 和当前浏览器「设置 → AI Agent」中生成的程序路径。若仍指向旧安装包，改用当前版本的路径，保留原资料目录并重新启动 MCP 客户端。较早的版本没有 `helperVersion` 字段，可通过 MCP 的 `initialize` 响应查看 `serverInfo.version`。
 
 如果提示 Rove 不可用，请打开对应资料的浏览器窗口，等待启动完成后再检查。若 `rove_shared_tab` 返回 `tab_not_shared`，说明连接已建立，只需授权目标网页。所有工具调用都要提供 `agent` 和 `action`，操作说明中请勿包含敏感数据。
 
@@ -55,7 +57,7 @@ Rove 会在当前工作区新建并选中标签页，返回新标签页的 `id`�
 
 需要查看布局、图片或图表时，调用 `rove_screenshot`，例如 `{"id":"从 rove_shared_tab 获取的 ID","agent":"ChatGPT","action":"查看图表"}`。它只截取当前共享网页的可见区域，不截取桌面或其他标签页，也不会保存文件或写入剪贴板。可见内容可能包含敏感信息。截图以 MCP `image` 内容块返回（JPEG，最大 1280 × 960、300 KiB），需要支持图片的客户端。图片可能经过缩放，操作元素时仍请使用 `rove_snapshot`。
 
-`rove_frames` 列出嵌入页面及其 frame 引用。把引用作为 `frame` 传给 `rove_snapshot`，之后即可对该 frame 的快照使用 `rove_click`、`rove_fill`、`rove_scroll`、`rove_options`、`rove_select` 和 `rove_key`。frame 引用失效时重新调用 `rove_frames`。`rove_drag` 仍作用于顶层视口，使用 CSS 像素坐标；起点和终点都必须位于视口内。页面变化或滚动后请重新获取快照。
+`rove_frames` 列出嵌入页面及其 frame 引用。把同一个 `frame` 传给 `rove_snapshot` 和后续的 `rove_click`、`rove_fill`、`rove_scroll`、`rove_options`、`rove_select` 或 `rove_key`。若提示 `frame_not_visible`，请在网页内还原被隐藏的应用窗口，再用 `rove_frames` 获取引用并重新读取快照。若提示 `stale_frame`，请重新获取引用。`rove_drag` 仍作用于顶层视口，使用 CSS 像素坐标。起点和终点都必须位于视口内。页面变化或滚动后请重新获取快照。
 
 可从菜单选择「停止与 MCP 共享」。切换或关闭标签页、跨源导航、退出 Rove 也会结束手动共享。自动授权可在「设置 → AI Agent」管理，只适用于当前标签页。黑名单始终优先，域名规则包括子域名。
 

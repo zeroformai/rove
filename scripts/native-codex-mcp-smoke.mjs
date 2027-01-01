@@ -28,6 +28,7 @@ const server = createServer((req, res) => {
     <label>Message <input id="message"></label><label>Quantity <input id="quantity" type="number"></label>
     <div contenteditable="true" role="textbox" aria-label="Notes">Old note</div>
     <button>Apply message</button><output></output>
+    <button onclick="this.nextElementSibling.hidden = !this.nextElementSibling.hidden">Toggle editors</button>
     <div><iframe title="Same editor" src="/same-editor"></iframe>
       <iframe title="Cross editor" src="http://localhost:${server.address().port}/cross-editor"></iframe></div>
     <script>document.querySelector('button').onclick = () => {
@@ -90,6 +91,10 @@ try {
   helper.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
   const tools = (await rpc("tools/list")).result.tools;
   assert.ok(tools.some(tool => tool.name === "rove_status" && tool.annotations.readOnlyHint));
+  assert.ok(tools.some(tool => tool.name === "rove_frames" && tool.annotations.readOnlyHint));
+  for (const name of ["rove_snapshot", "rove_fill", "rove_click"]) {
+    assert.equal(tools.find(tool => tool.name === name)?.inputSchema.properties.frame?.type, "string", name);
+  }
   const openTab = tools.find(tool => tool.name === "rove_open_tab");
   assert.equal(openTab.annotations.readOnlyHint, false);
   assert.ok(openTab.inputSchema.required.includes("url"));
@@ -103,7 +108,9 @@ try {
   async function waitForManualAccess() {
     await waitFor(async () => {
       const status = await call("rove_status");
-      assert.deepEqual(status, { connected: true, browserVersion: initialized.result.serverInfo.version });
+      assert.equal(status.connected, true);
+      assert.equal(status.helperVersion, initialized.result.serverInfo.version);
+      assert.equal(status.browserVersion, status.helperVersion);
       await call("rove_shared_tab", {}, /tab_not_shared/);
       return true;
     }, "MCP listener without automatic site access");
@@ -209,6 +216,14 @@ try {
     const targets = ["/same-editor", "/cross-editor"].map(path => frames.find(f => f.url?.endsWith(path)));
     return targets.every(Boolean) && targets;
   }, "same-origin and cross-origin editors");
+  // Desktop-style apps hide their windows without navigating the child frame.
+  const toggle = { id: tab.id, snapshot: visibleResult.snapshot,
+    element: visibleResult.elements.find(e => e.label === "Toggle editors").element };
+  await call("rove_click", toggle);
+  for (const { frame } of editors) {
+    await call("rove_snapshot", { id: tab.id, frame }, /frame_not_visible/);
+  }
+  await call("rove_click", toggle);
   for (const { frame, url: editorUrl } of editors) {
     const target = { id: tab.id, frame };
     const before = await call("rove_snapshot", target);

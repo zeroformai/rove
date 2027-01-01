@@ -18,6 +18,11 @@
     if (location.href !== params.url) return "page_changed";
     if (document.visibilityState !== "visible" && !(params.scope && params.minimized)) return "tab_not_visible";
     if (document.readyState === "loading" || !document.body) return "page_not_ready";
+    // A minimized web desktop app can keep its iframe alive without a layout.
+    // innerText would then return unrendered text, including hidden controls.
+    if (window !== window.top && !document.documentElement.getClientRects().length) {
+      return "frame_not_visible";
+    }
     return null;
   }
 
