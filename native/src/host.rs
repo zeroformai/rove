@@ -5290,7 +5290,7 @@ impl App {
         let onboarding_edit = match &c {
             Command::UpdateSpace { id, .. } => self.state.onboarding.step == crate::onboarding::Step::Spaces && id == &self.state.active_space,
             Command::Theme => self.state.onboarding.step == crate::onboarding::Step::Spaces,
-            Command::UpdateSettings { .. } => self.state.onboarding.step == crate::onboarding::Step::Search,
+            Command::UpdateSettings { .. } => matches!(self.state.onboarding.step, crate::onboarding::Step::Tabs | crate::onboarding::Step::Search),
             _ => false,
         };
         if !self.state.onboarding.completed && !onboarding_edit && !matches!(c,

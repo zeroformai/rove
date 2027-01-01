@@ -4,6 +4,7 @@
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
 import ImportIcon from "kubai-icons-vue/icons/import";
 import Palette from "kubai-icons-vue/icons/palette";
+import AppWindow from "kubai-icons-vue/icons/app-window";
 import Search from "kubai-icons-vue/icons/search";
 import Pin from "kubai-icons-vue/icons/pin";
 import GlobeCheck from "kubai-icons-vue/icons/globe-check";
@@ -52,18 +53,24 @@ const limitNotice = ref("");
 const busy = ref(false);
 const importer = ref<InstanceType<typeof DataImportPicker>>();
 const remaining = computed(() => Math.max(0, MAX_FAVORITES - otherFavorites(b.state).length));
-const titleIcons = { bring: ImportIcon, spaces: Palette, search: Search, sites: Pin, ready: GlobeCheck };
+const progressSteps = ONBOARDING_STEPS.slice(1);
+const titleIcons = { bring: ImportIcon, spaces: Palette, tabs: AppWindow, search: Search, sites: Pin, ready: GlobeCheck };
 const titles = computed(() => ({
   hello: b.t("欢迎使用 Rove"), bring: b.t("把熟悉的内容\n带过来。"), spaces: b.t("你的空间，\n你的色彩。"),
-  search: b.t("选择你的\n搜索引擎。"), sites: b.t("把常用的网站，\n放在手边。"), ready: b.t("将 Rove 设为\n默认浏览器？"),
+  tabs: b.t("选择你的\n标签页布局。"), search: b.t("选择你的\n搜索引擎。"),
+  sites: b.t("把常用的网站，\n放在手边。"), ready: b.t("将 Rove 设为\n默认浏览器？"),
 }));
 const subtitles = computed(() => ({
   hello: "", bring: b.t("选择一个浏览器，导入书签、历史记录和密码，从熟悉的地方继续。"),
   spaces: b.t("为你的空间挑选专属色彩，让每一次打开浏览器，都更像你。"),
+  tabs: b.t("水平布局会隐藏侧栏和资料库。你可以随时在「设置 → 外观」中切换布局。"),
   search: b.t("选择你喜欢的默认搜索引擎。之后也可以随时在设置中更改。"),
-  sites: b.t("选择你最常用的网站，把它们留在侧栏顶部，随时打开。"),
+  sites: b.settings.horizontalTabs ? b.t("把常用网站固定在顶部标签栏，随时打开。") : b.t("选择你最常用的网站，把它们留在侧栏顶部，随时打开。"),
   ready: b.t("让来自其他应用的链接在 Rove 中打开。你可以随时更改这个选择。"),
 }));
+const tabLayouts = [
+  { horizontal: true, label: "水平标签页" }, { horizontal: false, label: "垂直标签页" },
+] as const;
 const engines = [
   { id: "google", title: "Google" }, { id: "bing", title: "Bing" }, { id: "duckDuckGo", title: "DuckDuckGo" },
 ];
@@ -93,6 +100,9 @@ function select(id: string) {
 }
 function selectEngine(id: string) {
   b.send({ type: "settingsUpdate", settings: { ...b.settings, searchEngine: id } });
+}
+function selectLayout(horizontalTabs: boolean) {
+  b.send({ type: "settingsUpdate", settings: { ...b.settings, horizontalTabs } });
 }
 function advance(skip = false) {
   if (busy.value || b.importBusy) return;
@@ -179,7 +189,9 @@ onMounted(focusHeading);
             <span v-if="step === 'bring'" class="sr-only" role="status">{{ importing ? b.t('正在导入，请稍候…') : '' }}</span>
             <button v-if="step === 'sites' || step === 'bring'" class="onboarding-skip" :disabled="busy || b.importBusy" @click="advance(true)">{{ step === 'sites' ? b.t('暂时跳过') : b.t('跳过') }}</button>
             <ol class="onboarding-progress" :aria-label="b.t('引导进度')">
-              <li v-for="(name, i) in ONBOARDING_STEPS.slice(1)" :key="name" :class="{ current: index === i + 1, done: index > i + 1 }" :aria-current="index === i + 1 ? 'step' : undefined"><span class="sr-only">{{ b.t('第 {step} 步，共 5 步', { step: i + 1 }) }}</span></li>
+              <li v-for="(name, i) in progressSteps" :key="name" :class="{ current: index === i + 1, done: index > i + 1 }" :aria-current="index === i + 1 ? 'step' : undefined">
+                <span class="sr-only">{{ b.t('第 {step} 步，共 {total} 步', { step: i + 1, total: progressSteps.length }) }}</span>
+              </li>
             </ol>
           </footer>
         </div>
@@ -192,6 +204,14 @@ onMounted(focusHeading);
               <button :aria-pressed="b.state.theme === 'dark'" :aria-label="b.t('深色模式')" @click="b.state.theme !== 'dark' && b.send({ type: 'theme' })"><Icon name="moon" :size="19" /></button>
             </div>
             <SpaceEditor embedded />
+          </div>
+          <div v-else-if="step === 'tabs'" class="onboarding-layouts" role="radiogroup" :aria-label="b.t('标签页布局')">
+            <label v-for="layout in tabLayouts" :key="layout.label" class="onboarding-layout">
+              <span>{{ b.t(layout.label) }}<span v-if="layout.horizontal" class="horizontal-tabs-beta" aria-hidden="true">BETA</span></span>
+              <span class="onboarding-layout-preview" :class="{ top: layout.horizontal, right: !layout.horizontal && b.settings.sidebarRight }" aria-hidden="true" />
+              <input class="onboarding-radio" type="radio" name="tab-layout" :value="layout.horizontal"
+                :aria-description="layout.horizontal ? 'BETA' : undefined" :checked="b.settings.horizontalTabs === layout.horizontal" @change="selectLayout(layout.horizontal)" />
+            </label>
           </div>
           <div v-else-if="step === 'search'" class="onboarding-choices" role="radiogroup" :aria-label="b.t('默认搜索引擎')">
             <label v-for="engine in engines" :key="engine.id" class="onboarding-choice" :class="{ selected: b.settings.searchEngine === engine.id }">
@@ -208,7 +228,10 @@ onMounted(focusHeading);
                 <span class="onboarding-site-title">{{ site.title }}</span><span class="onboarding-site-check" aria-hidden="true"><Icon v-if="picked.includes(site.id)" name="check" :size="12" /></span>
               </button>
             </div>
-            <div class="onboarding-sites-status" aria-live="polite"><span>{{ b.t('已选 {count} / {max}', { count: picked.length, max: remaining }) }}</span><p :class="{ 'onboarding-limit': limitNotice }">{{ limitNotice || b.t('之后也可以随时在侧栏中调整。') }}</p></div>
+            <div class="onboarding-sites-status" aria-live="polite">
+              <span>{{ b.t('已选 {count} / {max}', { count: picked.length, max: remaining }) }}</span>
+              <p :class="{ 'onboarding-limit': limitNotice }">{{ limitNotice || (b.settings.horizontalTabs ? b.t('之后也可以随时在标签栏中调整。') : b.t('之后也可以随时在侧栏中调整。')) }}</p>
+            </div>
           </div>
           <div v-else class="onboarding-ready">
             <div v-if="!b.linux" class="onboarding-choices" role="radiogroup" :aria-label="b.t('默认浏览器偏好')">

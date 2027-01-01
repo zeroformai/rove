@@ -25,7 +25,7 @@ function enterBrowser(root: HTMLElement, slide: boolean, animations: Animation[]
   const scale = Math.min(to.width / from.width, to.height / from.height);
   const radius = getComputedStyle(page).borderRadius;
   const sidebar = root.querySelector<HTMLElement>(".sidebar-track:not([inert]) .sidebar");
-  const toolbars = root.querySelectorAll<HTMLElement>(".browser-toolbar, .pane-header");
+  const toolbars = root.querySelectorAll<HTMLElement>(".horizontal-bar, .browser-toolbar, .pane-header");
 
   // Read geometry before starting any transforms. Avoid animating offscreen tabs.
   function visible(selector: string) {

@@ -22,6 +22,7 @@ test("appearance switches layout in place, persists and restores the sidebar and
   await chooseBrowserMenuItem(page, "设置");
   await page.getByRole("button", { name: "外观", exact: true }).click();
   const toggle = page.getByRole("switch", { name: "水平标签页" });
+  await expect(page.locator(".setting-row").filter({ has: toggle }).getByText("BETA", { exact: true })).toBeVisible();
   await toggle.click();
   await expect(toggle).toBeChecked();
   await expect(page.locator(".sidebar-track, .library-panel, .sidebar-focus-toggle, .reveal-sidebar")).toHaveCount(0);

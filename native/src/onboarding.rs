@@ -9,6 +9,7 @@ pub enum Step {
     Hello,
     Bring,
     Spaces,
+    Tabs,
     Search,
     Sites,
     #[serde(alias = "ads")]
@@ -19,7 +20,8 @@ impl Step {
         match self {
             Self::Hello => Self::Bring,
             Self::Bring => Self::Spaces,
-            Self::Spaces => Self::Search,
+            Self::Spaces => Self::Tabs,
+            Self::Tabs => Self::Search,
             Self::Search => Self::Sites,
             _ => Self::Ready,
         }
@@ -27,7 +29,8 @@ impl Step {
     fn back(self) -> Self {
         match self {
             Self::Spaces => Self::Bring,
-            Self::Search => Self::Spaces,
+            Self::Tabs => Self::Spaces,
+            Self::Search => Self::Tabs,
             Self::Sites => Self::Search,
             Self::Ready => Self::Sites,
             _ => Self::Hello,
@@ -195,6 +198,7 @@ mod tests {
         assert!(s.advance_onboarding(Step::Hello, false, &[]).is_err());
         s.advance_onboarding(Step::Bring, true, &[]).unwrap();
         s.advance_onboarding(Step::Spaces, false, &[]).unwrap();
+        s.advance_onboarding(Step::Tabs, false, &[]).unwrap();
         s.advance_onboarding(Step::Search, false, &[]).unwrap();
         let ids: Vec<_> = SITES.iter().take(9).map(|s| s.0.into()).collect();
         assert!(s.advance_onboarding(Step::Sites, false, &ids).is_err());
@@ -220,7 +224,7 @@ mod tests {
     #[test]
     fn new_steps_round_trip_and_legacy_ads_resumes_at_ready() {
         let mut s = State::first_run();
-        for step in [Step::Hello, Step::Bring, Step::Spaces, Step::Search, Step::Sites] {
+        for step in [Step::Hello, Step::Bring, Step::Spaces, Step::Tabs, Step::Search, Step::Sites] {
             assert_eq!(s.onboarding.step, step);
             let restored: State = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
             assert_eq!(restored.onboarding.step, step);
@@ -233,6 +237,8 @@ mod tests {
         s.back_onboarding(Step::Ready).unwrap();
         s.back_onboarding(Step::Sites).unwrap();
         s.back_onboarding(Step::Search).unwrap();
+        assert_eq!(s.onboarding.step, Step::Tabs);
+        s.back_onboarding(Step::Tabs).unwrap();
         assert_eq!(s.onboarding.step, Step::Spaces);
     }
 }

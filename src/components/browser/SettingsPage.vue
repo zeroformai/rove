@@ -1130,7 +1130,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", record, true));
               <PasswordImport v-if="group.key === 'password-import'" settings />
               <div v-else v-for="row in group.rows" :key="row.id" class="setting-row" :class="{ 'setting-engine-row': row.id === 'engine' }">
                 <div class="setting-description">
-                  <label :for="`setting-${row.id}-${tabId}`"><SearchHighlight :text="row.title" :words="words" /></label>
+                  <label :for="`setting-${row.id}-${tabId}`">
+                    <SearchHighlight :text="row.title" :words="words" /><span v-if="row.id === 'horizontal-tabs'" class="horizontal-tabs-beta">BETA</span>
+                  </label>
                   <p v-if="row.detail" :id="`setting-${row.id}-${tabId}-detail`"><SearchHighlight :text="row.detail" :words="words" /></p>
                 </div>
                 <button

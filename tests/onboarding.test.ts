@@ -29,6 +29,8 @@ describe("onboarding favorites", () => {
     expect(() => reduce(state, { type: "onboardingAdvance", step: "hello" })).toThrow();
     state = reduce(state, { type: "onboardingAdvance", step: "bring", skip: true });
     state = reduce(state, { type: "onboardingAdvance", step: "spaces" });
+    expect(state.onboarding?.step).toBe("tabs");
+    state = reduce(state, { type: "onboardingAdvance", step: "tabs" });
     state = reduce(state, { type: "onboardingAdvance", step: "search" });
     const original = structuredClone(state.favorites);
     state = reduce(state, { type: "onboardingAdvance", step: "sites", skip: true, sites: [] });

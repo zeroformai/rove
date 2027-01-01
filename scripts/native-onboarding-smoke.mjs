@@ -29,7 +29,7 @@ async function launch() {
   child.stderr.on("data", (data) => process.stderr.write(data));
   browser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port}`), "UI debugger");
   ui = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url() === "https://era.ui/index.html"), "trusted UI");
-  await ui.locator(".onboarding, .sidebar").first().waitFor();
+  await ui.locator(".onboarding, .sidebar, .horizontal-bar").first().waitFor();
   await waitFor(async () => {
     const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${child.pid}).MainWindowTitle`], { windowsHide: true });
     return stdout.trim() === "Rove";
@@ -73,6 +73,11 @@ try {
   const savedSpace = (await state()).spaces[0];
   await ui.screenshot({ path: join(output, "spaces.png") });
   await ui.getByRole("button", { name: "继续", exact: true }).click();
+  assert.equal(await ui.getByRole("radio", { name: "垂直标签页", exact: true }).isChecked(), true);
+  await ui.getByRole("radio", { name: "水平标签页", exact: true }).check();
+  await waitFor(async () => (await state()).settings.horizontalTabs, "native tab layout saved");
+  await ui.screenshot({ path: join(output, "tabs.png"), animations: "disabled" });
+  await ui.getByRole("button", { name: "继续", exact: true }).click();
   await ui.getByRole("radio", { name: "Bing", exact: true }).check();
   await waitFor(async () => (await state()).settings.searchEngine === "bing", "native search preference saved");
   await ui.screenshot({ path: join(output, "search.png") });
@@ -92,13 +97,15 @@ try {
   assert.equal((await state()).spaces[0].hue, savedSpace.hue);
   assert.equal((await state()).theme, "dark");
   assert.equal((await state()).settings.searchEngine, "bing");
-  checks.push("SQLite restores the unfinished step, space appearance, theme, search engine, and favorites after process exit");
+  assert.equal((await state()).settings.horizontalTabs, true);
+  checks.push("SQLite restores the unfinished step, space appearance, theme, tab layout, search engine, and favorites after process exit");
   await ui.getByRole("radio", { name: "暂时不用", exact: true }).check();
   await ui.getByRole("button", { name: "继续", exact: true }).click();
   await ui.getByRole("heading", { name: "You're all set!" }).waitFor();
   assert.equal((await state()).onboarding.completed, false);
   await ui.getByRole("button", { name: "开始使用", exact: true }).click();
-  await ui.locator(".sidebar").waitFor();
+  await ui.locator(".horizontal-bar").waitFor();
+  assert.equal(await ui.locator(".sidebar").count(), 0);
   assert.equal((await state()).onboarding.completed, true);
   await ui.locator(".onboarding").waitFor({ state: "detached" });
   assert.equal(await ui.locator(".favorite-tile").count(), 2);
@@ -115,6 +122,8 @@ try {
   await ui.getByRole("button", { name: "打开欢迎引导", exact: true }).click();
   await ui.getByRole("button", { name: "开始设置", exact: true }).click();
   await ui.getByRole("button", { name: "跳过", exact: true }).click();
+  await ui.getByRole("button", { name: "继续", exact: true }).click();
+  assert.equal(await ui.getByRole("radio", { name: "水平标签页", exact: true }).isChecked(), true);
   await ui.getByRole("button", { name: "继续", exact: true }).click();
   assert.equal(await ui.getByRole("radio", { name: "Bing", exact: true }).isChecked(), true);
   await ui.getByRole("button", { name: "继续", exact: true }).click();

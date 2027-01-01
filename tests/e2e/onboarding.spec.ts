@@ -12,14 +12,53 @@ async function expectTitleIcon(page: import("@playwright/test").Page, name: stri
   expect(iconBox!.y + iconBox!.height).toBeLessThanOrEqual(titleBox!.y);
 }
 
-async function reachSites(page: import("@playwright/test").Page) {
+async function reachTabLayout(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "开始设置", exact: true }).click();
   await page.getByRole("button", { name: "跳过", exact: true }).click();
   await expect(page.getByRole("region", { name: "编辑空间" })).toBeVisible();
   await page.getByRole("button", { name: "继续", exact: true }).click();
+  await expect(page.getByRole("radiogroup", { name: "标签页布局" })).toBeVisible();
+}
+
+async function reachSites(page: import("@playwright/test").Page) {
+  await reachTabLayout(page);
+  await expect(page.getByRole("radio", { name: "垂直标签页" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "继续", exact: true }).click();
   await expect(page.getByRole("radiogroup", { name: "默认搜索引擎" })).toBeVisible();
   await page.getByRole("button", { name: "继续", exact: true }).click();
 }
+
+test("tab layout follows keyboard selection, reload, back and completion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?onboarding");
+  await reachTabLayout(page);
+  const horizontal = page.getByRole("radio", { name: "水平标签页", exact: true });
+  const vertical = page.getByRole("radio", { name: "垂直标签页", exact: true });
+  const next = page.getByRole("button", { name: "继续", exact: true });
+  await expectTitleIcon(page, "app-window");
+  await expect(page.locator('.onboarding-progress [aria-current="step"]')).toHaveText("第 3 步，共 6 步");
+  await expect(vertical).toBeChecked();
+  await page.getByText("BETA", { exact: true }).click();
+  await expect(horizontal).toBeChecked();
+  await horizontal.press("ArrowRight");
+  await expect(vertical).toBeChecked();
+  await vertical.press("ArrowLeft");
+  await page.reload();
+  await expect(horizontal).toBeChecked();
+  await next.click();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(horizontal).toBeChecked();
+  await next.click();
+  await next.click();
+  await expect(page.getByText(/把常用网站固定在顶部标签栏/)).toBeVisible();
+  await page.getByRole("button", { name: "GitHub", exact: true }).click();
+  await next.click();
+  await next.click();
+  await page.getByRole("button", { name: "开始使用", exact: true }).click();
+  await expect(page.locator(".horizontal-bar .favorite-tile")).toHaveCount(1);
+  await expect(page.locator(".sidebar-track, .library-panel")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "资料库" })).toHaveCount(0);
+});
 
 test("step icons play on entry and return while the previous page leaves focus", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -334,6 +373,8 @@ test("space editor and search choices persist through reload and completion", as
   await expect(swatch).toHaveAttribute("aria-pressed", "true");
   await expect(shell).toHaveCSS("background-image", background);
   await page.getByRole("button", { name: "继续", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "垂直标签页" })).toBeChecked();
+  await page.getByRole("button", { name: "继续", exact: true }).click();
   await page.getByRole("radio", { name: "Bing", exact: true }).check();
   await page.reload();
   await expect(page.getByRole("radio", { name: "Bing", exact: true })).toBeChecked();
@@ -422,6 +463,8 @@ test("existing sessions reopen the welcome without losing tabs or custom search"
   await page.getByRole("button", { name: "开始设置", exact: true }).click();
   await page.screenshot({ path: "test-results/onboarding-dark.png", animations: "disabled" });
   await page.getByRole("button", { name: "跳过", exact: true }).click();
+  await page.getByRole("button", { name: "继续", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "垂直标签页" })).toBeChecked();
   await page.getByRole("button", { name: "继续", exact: true }).click();
   await expect(page.getByText("已保留你在设置中选择的搜索引擎。")).toBeVisible();
   await page.getByRole("button", { name: "继续", exact: true }).click();

@@ -3,7 +3,7 @@
 import type { BrowserState } from "./types";
 import { sameFavoriteUrl, MAX_FAVORITES } from "./favorites";
 
-export const ONBOARDING_STEPS = ["hello", "bring", "spaces", "search", "sites", "ready"] as const;
+export const ONBOARDING_STEPS = ["hello", "bring", "spaces", "tabs", "search", "sites", "ready"] as const;
 export type OnboardingStep = typeof ONBOARDING_STEPS[number];
 export interface OnboardingState { step: OnboardingStep; completed: boolean; imports?: import("./import").ImportReport[] }
 export const ONBOARDING_SITES = [

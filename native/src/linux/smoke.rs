@@ -38,7 +38,7 @@ fn webkit_desktop_smoke() {
         js(&ui, "[...document.querySelectorAll('.window-controls button svg')].filter(icon => getComputedStyle(icon).visibility === 'visible' && icon.getBoundingClientRect().width > 0).length"),
         Some(json!(3))
     );
-    for step in ["hello", "bring", "spaces", "search", "sites", "ready"] {
+    for step in ["hello", "bring", "spaces", "tabs", "search", "sites", "ready"] {
         command(
             &ui,
             json!({"type":"onboardingAdvance","step":step,"skip":true,"sites":[]}),

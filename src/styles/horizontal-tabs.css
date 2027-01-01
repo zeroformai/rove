@@ -1,3 +1,16 @@
+.horizontal-tabs-beta {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: .65em;
+  padding: .28em .52em;
+  border-radius: .5em;
+  color: var(--onboard-accent, var(--accent));
+  background: color-mix(in srgb, currentColor 13%, transparent);
+  font-size: max(10px, .6em);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: .045em;
+}
 .browser-shell.horizontal-tabs {
   --titlebar-block: calc(40px + var(--chrome-inset));
   --titlebar-height: 40px;
