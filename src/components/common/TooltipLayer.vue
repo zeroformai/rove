@@ -1,14 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { tooltipParts } from "../../lib/tooltip";
+import { useBrowser } from "../../stores/browser";
 
 const SHOW_DELAY = 480;
 const VIEWPORT_MARGIN = 8;
 const TARGET_GAP = 8;
 
-const text = ref("");
-const parts = computed(() => tooltipParts(text.value));
-const visible = ref(false);
+// The two trusted WebViews share window coordinates, but only the popup
+// paints above live pages. Keep hover tracking in the originating document.
+const b = useBrowser();
+const channel = b.nativePopup && window.__ERA_DRAG_CHANNEL__
+  ? new BroadcastChannel(window.__ERA_DRAG_CHANNEL__ + ":tooltip") : null;
+const sender = b.popupWindow ? null : channel;
+type Tooltip = { text: string; rect: Pick<DOMRect, "left" | "top" | "bottom" | "width"> };
+const local = shallowRef<Tooltip>();
+const remote = shallowRef<Tooltip>();
+if (channel && b.popupWindow) channel.onmessage = (event: MessageEvent<Tooltip | null>) => {
+  remote.value = event.data ?? undefined;
+};
+const displayed = computed(() => sender ? undefined : local.value ?? remote.value);
+const parts = computed(() => tooltipParts(displayed.value?.text ?? ""));
 const bubble = ref<HTMLElement>();
 let target: Element | undefined;
 let showTimer: number | undefined;
@@ -31,14 +43,28 @@ function findTarget(node: EventTarget | null) {
   return element;
 }
 
+function updateTooltip() {
+  const text = target?.getAttribute("data-tooltip");
+  if (!target?.isConnected || !text?.trim()) return deactivate();
+  const { left, top, bottom, width } = target.getBoundingClientRect();
+  // Full-height dividers have no free space above or below their bounds.
+  const divider = target.matches(".sidebar-resize-handle, .split-divider");
+  const rect = divider ? { left, width, top: pointerY, bottom: pointerY } : { left, width, top, bottom };
+  local.value = { text, rect };
+  sender?.postMessage(local.value);
+}
+
 function place() {
   const element = bubble.value;
-  const anchor = target;
-  if (!element || !anchor) return;
-  const rect = anchor.getBoundingClientRect();
+  const rect = displayed.value?.rect;
+  if (!element || !rect) return;
+  // Linux stacks native page widgets above the shell without a popup WebView.
+  const sidebar = b.linux ? target?.closest(".sidebar-track")?.getBoundingClientRect() : undefined;
+  const minX = (sidebar?.left ?? 0) + VIEWPORT_MARGIN;
+  const maxX = (sidebar?.right ?? document.documentElement.clientWidth) - VIEWPORT_MARGIN;
+  if (sidebar) element.style.maxWidth = Math.min(300, maxX - minX) + "px";
   const width = element.offsetWidth;
   const height = element.offsetHeight;
-  const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = document.documentElement.clientHeight;
   const above = rect.top - TARGET_GAP - VIEWPORT_MARGIN;
   const below = viewportHeight - rect.bottom - TARGET_GAP - VIEWPORT_MARGIN;
@@ -46,17 +72,24 @@ function place() {
   const centeredTop = placeBelow ? rect.bottom + TARGET_GAP : rect.top - TARGET_GAP - height;
   const top = Math.max(VIEWPORT_MARGIN, Math.min(centeredTop, viewportHeight - VIEWPORT_MARGIN - height));
   const centeredLeft = rect.left + rect.width / 2 - width / 2;
-  const left = Math.max(VIEWPORT_MARGIN, Math.min(centeredLeft, viewportWidth - VIEWPORT_MARGIN - width));
+  const left = Math.max(minX, Math.min(centeredLeft, maxX - width));
   const originX = Math.max(0, Math.min(width, rect.left + rect.width / 2 - left));
   element.style.left = `${Math.round(left)}px`;
   element.style.top = `${Math.round(top)}px`;
   element.style.transformOrigin = `${Math.round(originX)}px ${placeBelow ? 0 : Math.round(height)}px`;
 }
+watch(displayed, place, { flush: "post" });
+watch(() => b.windowDeactivations, deactivate);
+
+function clearTooltip() {
+  if (local.value) sender?.postMessage(null);
+  local.value = undefined;
+}
 
 function hide() {
   clearShowTimer();
   suppressed = true;
-  visible.value = false;
+  clearTooltip();
 }
 
 function deactivate() {
@@ -65,8 +98,7 @@ function deactivate() {
   observer = undefined;
   target = undefined;
   suppressed = false;
-  visible.value = false;
-  text.value = "";
+  clearTooltip();
 }
 
 function observe(element: Element) {
@@ -78,9 +110,7 @@ function observe(element: Element) {
       deactivate();
       return;
     }
-    if (value === text.value) return;
-    text.value = value;
-    if (visible.value) void nextTick(place);
+    if (local.value && value !== local.value.text) updateTooltip();
   });
   observer.observe(element, { attributes: true, attributeFilter: ["data-tooltip"] });
 }
@@ -89,16 +119,11 @@ function activate(element: Element) {
   if (element === target) return;
   deactivate();
   target = element;
-  text.value = element.getAttribute("data-tooltip") ?? "";
   observe(element);
   showTimer = window.setTimeout(() => {
     showTimer = undefined;
     if (target !== element || suppressed || !element.isConnected) return;
-    const value = element.getAttribute("data-tooltip");
-    if (!value?.trim()) return;
-    text.value = value;
-    visible.value = true;
-    void nextTick(place);
+    updateTooltip();
   }, SHOW_DELAY);
 }
 
@@ -140,9 +165,9 @@ function onWindowBlur() {
 }
 
 function onWindowResize() {
-  if (!target) return;
-  if (visible.value) void nextTick(place);
-  else hide();
+  if (local.value) updateTooltip();
+  else if (target) hide();
+  else if (remote.value) place();
 }
 
 function onScroll() {
@@ -167,6 +192,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   deactivate();
+  channel?.close();
   document.removeEventListener("pointerover", onPointerOver, true);
   document.removeEventListener("pointerout", onPointerOut, true);
   document.removeEventListener("pointermove", onPointerMove, true);
@@ -183,7 +209,7 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <Transition name="app-tooltip">
-      <div v-if="visible" ref="bubble" class="app-tooltip" role="tooltip">
+      <div v-if="displayed" ref="bubble" class="app-tooltip" role="tooltip">
         <template v-for="(part, index) in parts" :key="index">
           <kbd v-if="part.kind === 'kbd'">{{ part.text }}</kbd>
           <template v-else>{{ part.text }}</template>

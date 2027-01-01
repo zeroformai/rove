@@ -1,4 +1,75 @@
 import { expect, test } from "@playwright/test";
+import type { LayerRect } from "../../src/lib/popup-layer";
+
+test("sidebar tooltips span the native page edge in the popup without taking focus", async ({ page, context }) => {
+  const popup = await context.newPage();
+  const layers: { abovePeek: LayerRect[]; focus: boolean; tooltipOnly: boolean }[] = [];
+  await popup.exposeFunction("recordLayer", (raw: string) => {
+    const command = JSON.parse(raw);
+    if (command.type === "popupLayer") layers.push(command);
+  });
+  for (const target of [popup, page]) {
+    await target.route("**/favicon.ico", route => route.abort());
+    await target.addInitScript(isPopup => {
+      window.__ERA_NATIVE__ = true;
+      window.__ERA_POPUP__ = isPopup;
+      window.__ERA_DRAG_CHANNEL__ = "test-tooltip";
+      window.ipc = { postMessage(raw) {
+        if (isPopup) void (window as unknown as { recordLayer(raw: string): Promise<void> }).recordLayer(raw);
+      } };
+    }, target === popup);
+    await target.goto("/");
+  }
+  await page.bringToFront();
+  const button = page.getByRole("button", { name: "新建 Space", exact: true });
+  const edge = (await page.locator(".webview-slot").first().boundingBox())!.x;
+  const anchor = (await button.boundingBox())!;
+  await button.hover();
+  const tooltip = popup.locator(".app-tooltip");
+  await expect(tooltip).toHaveText("新建 Space");
+  await expect(page.locator(".app-tooltip")).toHaveCount(0);
+  await button.evaluate(el => el.setAttribute("data-tooltip", "新建一个工作区 (Ctrl+N)"));
+  await expect(tooltip.locator("kbd")).toHaveText("Ctrl+N");
+  await expect(tooltip).toHaveCSS("transform", "none");
+  const box = (await tooltip.boundingBox())!;
+  expect(box.x).toBeLessThan(edge);
+  expect(box.x + box.width).toBeGreaterThan(edge);
+  await expect.poll(() => {
+    const region = layers.at(-1)?.abovePeek[0];
+    return region && region.x < box.x && region.x + region.width > box.x + box.width &&
+      region.y < box.y && region.y + region.height > box.y + box.height && region.y + region.height <= anchor.y;
+  }).toBe(true);
+  await page.mouse.move(500, 300);
+  await expect(tooltip).toHaveCount(0);
+  await expect.poll(() => layers.at(-1)?.abovePeek).toEqual([]);
+  expect(layers.slice(1).every(layer => layer.tooltipOnly && !layer.focus)).toBe(true);
+});
+
+for (const side of ["left", "right"]) {
+  test(`Linux wraps long tooltips inside the ${side} sidebar`, async ({ page }) => {
+    await page.route("**/favicon.ico", route => route.abort());
+    await page.addInitScript(() => {
+      window.__ERA_NATIVE__ = true;
+      window.__ERA_PLATFORM__ = "linux";
+      window.ipc = { postMessage() {} };
+    });
+    await page.goto("/");
+    if (side === "right") {
+      await page.locator(".browser-shell").evaluate(el => el.classList.add("sidebar-right"));
+    }
+    const button = page.locator(".sidebar-resize-handle");
+    await button.evaluate(el => el.setAttribute("data-tooltip", "很长的侧边栏提示内容".repeat(4)));
+    await button.hover();
+    const tip = page.locator(".app-tooltip");
+    await expect(tip).toBeVisible();
+    await expect(tip).toHaveCSS("transform", "none");
+    const sidebar = (await page.locator(".sidebar-track").boundingBox())!;
+    const box = (await tip.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(sidebar.x + 8);
+    expect(box.x + box.width).toBeLessThanOrEqual(sidebar.x + sidebar.width - 8);
+    expect(box.height).toBeGreaterThan(32);
+  });
+}
 
 test("browser UI tooltips use the custom animated tooltip layer", async ({ page }) => {
   await page.route("**/favicon.ico", route => route.abort());

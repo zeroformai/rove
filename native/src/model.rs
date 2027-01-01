@@ -657,6 +657,8 @@ pub enum Command {
         regions: Vec<Rect>, cutout: Option<Rect>, focus: bool,
         #[serde(default, rename = "abovePeek")]
         above_peek: Vec<Rect>,
+        #[serde(default, rename = "tooltipOnly")]
+        tooltip_only: bool,
         #[serde(default)]
         downloads: bool,
     },

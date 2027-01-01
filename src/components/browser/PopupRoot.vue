@@ -44,6 +44,7 @@ watch(() => frameOf(b.space, b.state.theme, false), (frame) => {
   }
 }, { immediate: true });
 let observer: MutationObserver, resize: ResizeObserver, last = "", focusKey = "";
+let lastTooltips = "";
 let observedPreview: HTMLElement | null = null;
 const key = (event: KeyboardEvent) => browserKey(b, event);
 const keyUp = (event: KeyboardEvent) => browserKeyUp(b, event);
@@ -117,14 +118,23 @@ function report() {
   const abovePeek = Array.from(document.querySelectorAll<HTMLElement>(".screenshot-preview, .screenshot-preview-actions"),
     element => surfaceRegion(rect(element), element.classList.contains("screenshot-preview") ? 24 : 12));
   const next = JSON.stringify({ regions, cutout, downloads, abovePeek });
+  // Use unscaled layout bounds throughout the transition, including leave.
+  // Keep the native input region inside the 8px gap to the hover target.
+  const tooltips = Array.from(document.querySelectorAll<HTMLElement>(".app-tooltip"))
+    .filter(element => element.style.left)
+    .map(element => surfaceRegion({ x: element.offsetLeft, y: element.offsetTop,
+      width: element.offsetWidth, height: element.offsetHeight }, 7));
+  const nextTooltips = JSON.stringify(tooltips);
   const active = b.quitOpen ? "quit" : b.extensions.popup ? "extension" : b.extensionMenuAnchor ? "extensionsMenu" : b.commandOpen ? "command" : b.settingsOpen ? "settings" : b.deskOpen ? "desk" : b.contextMenu ? "menu" : b.browserMenuOpen ? "browserMenu" : b.pageContextMenu ? "pageMenu" : b.downloadsOpen ? "downloads" : b.permissionPrompt ? "permission" : b.tabSwitcher?.visible ? "tabSwitcher" : b.splitControls ? "splitControls" : b.findOpen ? "find" : "";
   const nextFocus = active === "permission" ? b.permissionPrompt?.id ?? active
     : active === "pageMenu" ? `pageMenu-${b.pageContextMenu?.ticket}` : active;
   const focus = Boolean(active && nextFocus !== focusKey);
   focusKey = nextFocus;
-  if (next !== last || focus) {
+  if (next !== last || nextTooltips !== lastTooltips || focus) {
+    const tooltipOnly = next === last && !focus;
     last = next;
-    b.send({ type: "popupLayer", regions, cutout, abovePeek, focus, downloads });
+    lastTooltips = nextTooltips;
+    b.send({ type: "popupLayer", regions, cutout, abovePeek: [...abovePeek, ...tooltips], focus, downloads, tooltipOnly });
   }
   if (focus) {
     const selector = active === "pageMenu" ? ".page-context-menu"

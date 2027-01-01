@@ -5954,17 +5954,19 @@ impl App {
                 if let Some(popup) = &self.popup { let _ = popup.focus(); }
                 return;
             }
-            Command::PopupLayer { regions, cutout, above_peek, focus, downloads } => {
+            Command::PopupLayer { regions, cutout, above_peek, focus, downloads, tooltip_only } => {
                 if regions.len() + above_peek.len() > 16 || !regions.iter().chain(&above_peek).all(|r| r.valid()) || cutout.is_some_and(|r| !r.valid()) { return; }
                 self.download_popup_visible = downloads;
                 if let (Some(popup), Some(window)) = (&self.popup, &self.window) {
                     let result = WindowClip::popup(popup.hwnd(), &regions, cutout, &above_peek, window.scale_factor());
                     if result.is_ok() {
-                        self.popup_has_regions = !regions.is_empty() || !above_peek.is_empty();
+                        if !tooltip_only { self.popup_has_regions = !regions.is_empty() || !above_peek.is_empty(); }
                         if focus && (self.fullscreen_page.is_none() || self.page_menu.is_some()) { let _ = popup.focus(); }
                     }
                     if let Err(e) = result { self.error(e); }
                 }
+                // A hover changes the clip without opening or closing an interactive surface.
+                if tooltip_only { return; }
                 let page_menu_focus = self.page_menu_focus.take();
                 if regions.is_empty() {
                     if self.space_form_open() {
