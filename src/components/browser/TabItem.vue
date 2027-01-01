@@ -68,7 +68,7 @@ function activate() {
     :aria-label="`${panes ? b.t('分屏：{name}', { name: title }) : title}${labels.some((label) => label.permission) ? b.t('，有权限请求') : ''}`"
     :aria-selected="selected"
     :tabindex="selected ? 0 : -1"
-    :title="previewed ? undefined : rowTitle"
+    :data-tooltip="previewed ? undefined : rowTitle"
     :aria-describedby="previewed ? 'tab-hover-preview' : undefined"
     @mousedown.middle.prevent
     @auxclick.middle.prevent.stop="unload(primary)"
@@ -93,13 +93,13 @@ function activate() {
         </span>
         <span class="tab-title">{{ label.title }}</span>
         <span v-if="label.tab.id === b.agentActiveTab" class="agent-badge">Agent</span>
-        <span v-if="label.permission" class="tab-permission-dot" :title="b.t('有权限请求')" aria-hidden="true" />
+        <span v-if="label.permission" class="tab-permission-dot" :data-tooltip="b.t('有权限请求')" aria-hidden="true" />
         <button
           v-if="label.audio"
           class="tab-audio"
           :class="{ muted: label.tab.muted }"
           :aria-label="`${label.tab.muted ? b.t('取消静音') : b.t('静音')} ${label.title}`"
-          :title="label.tab.muted ? b.t('取消静音标签页') : b.t('静音标签页')"
+          :data-tooltip="label.tab.muted ? b.t('取消静音标签页') : b.t('静音标签页')"
           @click.stop="b.toggleMute(label.tab)"
         >
           <Icon :name="label.tab.muted ? 'speakerMuted' : 'speaker'" :size="12" />
@@ -107,7 +107,7 @@ function activate() {
         <button
           class="tab-close"
           :aria-label="`${label.closeLabel} ${label.title}`"
-          :title="label.away ? label.closeLabel : label.tab.bookmarkId ? b.t('卸载网页（保留固定项）') : b.t('关闭 {name}', { name: label.title })"
+          :data-tooltip="label.away ? label.closeLabel : label.tab.bookmarkId ? b.t('卸载网页（保留固定项）') : b.t('关闭 {name}', { name: label.title })"
           :disabled="label.tab.unloaded"
           @click.stop="close(label)"
         >

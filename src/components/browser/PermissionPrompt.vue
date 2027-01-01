@@ -51,7 +51,7 @@ function answer(allowed: boolean | null) {
             </template>
           </p>
         </div>
-        <button class="icon-button permission-close" type="button" :aria-label="b.t(external ? '关闭' : '暂不处理')" :title="b.t(external ? '关闭' : '暂不处理（Esc）')" @click="answer(null)">
+        <button class="icon-button permission-close" type="button" :aria-label="b.t(external ? '关闭' : '暂不处理')" :data-tooltip="b.t(external ? '关闭' : '暂不处理（Esc）')" @click="answer(null)">
           <Icon name="close" :size="13" />
         </button>
       </div>

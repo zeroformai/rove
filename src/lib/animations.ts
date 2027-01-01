@@ -63,6 +63,7 @@ export const animationGroups = [
     ["desk", "标签页总览淡入淡出"],
     ["permission", "权限请求弹出"],
     ["toast", "提示消息滑入与滑出"],
+    ["tooltip", "提示气泡缩放"],
     ["errorShake", "错误提示抖动"],
     ["hover", "按钮悬停时变色"],
     ["press", "按下时缩放"],

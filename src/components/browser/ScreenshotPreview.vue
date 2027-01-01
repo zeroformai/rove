@@ -44,11 +44,11 @@ onBeforeUnmount(pause);
   >
     <img ref="image" :src="preview.image" :alt="preview.title || b.t('截图预览')" draggable="false" />
     <div class="screenshot-preview-actions" :class="{ 'is-ready': ready }" :inert="!ready">
-      <button class="icon-button" type="button" :disabled="!preview.canCopy" :title="b.t('复制网页截图')"
+      <button class="icon-button" type="button" :disabled="!preview.canCopy" :data-tooltip="b.t('复制网页截图')"
         :aria-label="b.t('复制网页截图')" @click="act('copy')"><Icon name="copy" :size="14" /></button>
-      <button class="icon-button" type="button" :title="b.t('保存网页截图…')"
+      <button class="icon-button" type="button" :data-tooltip="b.t('保存网页截图…')"
         :aria-label="b.t('保存网页截图…')" @click="act('save')"><Icon name="savePage" :size="14" /></button>
-      <button class="icon-button" type="button" :title="b.t('关闭截图预览')"
+      <button class="icon-button" type="button" :data-tooltip="b.t('关闭截图预览')"
         :aria-label="b.t('关闭截图预览')" @click="act('dismiss')"><Icon name="close" :size="14" /></button>
     </div>
   </section>

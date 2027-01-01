@@ -71,7 +71,7 @@ function open(url: string) {
 <template>
   <section v-for="[day, visits] in days" :key="day">
     <h3>{{ day }}</h3>
-    <button v-for="visit in visits" :key="visit.url" class="library-row" :title="visit.url" @click="open(visit.url)">
+    <button v-for="visit in visits" :key="visit.url" class="library-row" :data-tooltip="visit.url" @click="open(visit.url)">
       <Favicon v-if="icons.has(host(visit.url))" :url="visit.url" :favicon="icons.get(host(visit.url))" />
       <Icon v-else name="globe" :size="16" />
       <span>{{ visit.title || host(visit.url) }}<small>{{ visit.url.replace(/^https?:\/\//, '') }}</small></span>

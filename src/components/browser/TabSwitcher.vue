@@ -62,7 +62,7 @@ watch([panel, selected], ([element]) => {
         role="option"
         tabindex="-1"
         :aria-selected="card.id === selected"
-        :title="card.title"
+        :data-tooltip="card.title"
         @click="b.switchTab({ action: 'commit', id: card.id })"
       >
         <span class="tab-switcher-picture" aria-hidden="true">

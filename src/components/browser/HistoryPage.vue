@@ -308,7 +308,7 @@ onBeforeUnmount(() => {
           <button v-for="tab in closedRows" :key="tab.id" class="history-row history-recent-tab" data-history-row @click="restore(tab.id)">
             <span class="history-site-icon"><Favicon v-if="icons.get(host(tab.url))" :url="tab.url" :favicon="icons.get(host(tab.url))" /><Icon v-else name="globe" :size="16" /></span>
             <span class="history-title">{{ tab.title || displayUrl(tab.url) }}</span>
-            <span class="history-address" :title="tab.url">{{ showClosed && filters.sort === 'popular' && tab.visitCount ? b.t('访问 {count} 次', { count: tab.visitCount }) : displayUrl(tab.url) }}</span>
+            <span class="history-address" :data-tooltip="tab.url">{{ showClosed && filters.sort === 'popular' && tab.visitCount ? b.t('访问 {count} 次', { count: tab.visitCount }) : displayUrl(tab.url) }}</span>
             <span v-if="showClosed && tab.visited > 0" class="history-time">{{ time(tab) }}</span>
           </button>
         </component>
@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
           <header v-if="session.start" class="history-session-head">
             <h2>{{ sessionLabel(session.start) }}</h2>
             <span v-if="session.clusters.length > 1">{{ count(session.count) }}</span>
-            <button class="history-remove" :aria-label="b.t('移除此浏览会话')" :title="b.t('移除此浏览会话')"
+            <button class="history-remove" :aria-label="b.t('移除此浏览会话')" :data-tooltip="b.t('移除此浏览会话')"
               :disabled="editing" @click="remove(session.clusters.flatMap((cluster) => cluster.items))"><Icon name="close" :size="12" /></button>
           </header>
           <div class="history-session-rows" :class="{ 'history-selected': selection }">
@@ -343,7 +343,7 @@ onBeforeUnmount(() => {
                     <span class="history-time">{{ span(cluster) }}</span>
                   </button>
                   <button class="history-remove" :aria-label="b.t('移除 {count} 个页面', { count: cluster.items.length })"
-                    :title="b.t('移除 {count} 个页面', { count: cluster.items.length })" :disabled="editing"
+                    :data-tooltip="b.t('移除 {count} 个页面', { count: cluster.items.length })" :disabled="editing"
                     @click="remove(cluster.items)"><Icon name="close" :size="12" /></button>
                 </div>
                 <template v-if="expanded(cluster)">

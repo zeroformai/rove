@@ -186,14 +186,14 @@ function select(type: "space" | "activate" | "bookmarkOpen", id: string) {
         </nav>
       </div>
       <footer>
-        <button :aria-label="b.t('返回')" :title="b.t('返回')" @click="playIcon('back'); b.libraryOpen = false">
+        <button :aria-label="b.t('返回')" :data-tooltip="b.t('返回')" @click="playIcon('back'); b.libraryOpen = false">
           <Icon name="arrowLeft" :size="18" class="library-back" :class="{ playing: playing === 'back' }" />
         </button>
         <template v-if="!b.inPrivate">
-          <button :aria-label="b.t('编辑工作区')" :title="b.t('编辑工作区')" @click="playIcon('edit'); b.toggleSpaceEditor(b.space.id)">
+          <button :aria-label="b.t('编辑工作区')" :data-tooltip="b.t('编辑工作区')" @click="playIcon('edit'); b.toggleSpaceEditor(b.space.id)">
             <Paintbrush :size="17" trigger="none" :hover="playing === 'edit'" aria-hidden="true" />
           </button>
-          <button :aria-label="b.t('常用网站')" :title="b.t('常用网站')" :aria-pressed="active === 'favorites'" @click="active = 'favorites'; playIcon('favorites')">
+          <button :aria-label="b.t('常用网站')" :data-tooltip="b.t('常用网站')" :aria-pressed="active === 'favorites'" @click="active = 'favorites'; playIcon('favorites')">
             <svg class="library-heart" :class="{ playing: playing === 'favorites' }" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
               <path fill-rule="evenodd" d="M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1Zm0 10.5C.8 7.2 6 3 8 6c2-3 7.2 1.2 0 5.5Z"/>
             </svg>
@@ -240,7 +240,7 @@ function select(type: "space" | "activate" | "bookmarkOpen", id: string) {
           <div v-else ref="list" class="library-list ambient-scrollbar">
             <LibraryHistory v-if="active === 'history'" :query="query" :period="period" />
             <template v-else-if="active === 'downloads'">
-              <button v-for="d in downloads" :key="d.id" class="library-row" :title="d.path"
+              <button v-for="d in downloads" :key="d.id" class="library-row" :data-tooltip="d.path"
                 @click="d.state === 'finished' && d.exists !== false ? b.downloadAction('reveal', d.id) : b.toggleDownloads(true)">
                 <DownloadFileIcon :filename="d.filename" />
                 <span>{{ d.filename }}<small>{{ subtitle(d) }}</small></span>
@@ -249,12 +249,12 @@ function select(type: "space" | "activate" | "bookmarkOpen", id: string) {
             </template>
             <template v-else-if="active === 'media'">
               <div class="library-grid">
-                <button v-for="tab in mediaTabs" :key="tab.id" :title="tab.title" :aria-label="tab.title" @click="select('activate', tab.id)">
+                <button v-for="tab in mediaTabs" :key="tab.id" :data-tooltip="tab.title" :aria-label="tab.title" @click="select('activate', tab.id)">
                   <img v-if="b.thumbnails[tab.id]" :src="b.thumbnails[tab.id]" alt="" />
                   <span v-else>{{ tab.title }}</span>
                   <i><Icon name="play" /></i>
                 </button>
-                <button v-for="d in mediaFiles" :key="d.id" :title="d.filename" :aria-label="d.filename" @click="b.downloadAction('open', d.id)">
+                <button v-for="d in mediaFiles" :key="d.id" :data-tooltip="d.filename" :aria-label="d.filename" @click="b.downloadAction('open', d.id)">
                   <img v-if="b.downloadThumbnails[d.id]" :src="b.downloadThumbnails[d.id]" alt="" loading="lazy" />
                   <template v-else>
                     <DownloadFileIcon :filename="d.filename" /><span>{{ d.filename }}</span>

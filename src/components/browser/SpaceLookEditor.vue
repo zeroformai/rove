@@ -268,7 +268,7 @@ watch(
         :class="{ chosen: lookMatches(look, saved()), through: look.seeThrough > 0 }"
         :aria-label="b.t(look.name)"
         :aria-pressed="lookMatches(look, saved())"
-        :title="b.t(look.name)"
+        :data-tooltip="b.t(look.name)"
         :style="swatchStyle(look)"
         @click="pickPreset(index)"
       />

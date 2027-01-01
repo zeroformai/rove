@@ -152,16 +152,16 @@ const pressIcon = useNavigationPress(reducedMotion);
     <nav class="browser-navigation" :aria-label="b.t('网页导航')" data-window-control>
       <button v-if="!pane || pane.id === b.active?.id" class="icon-button sidebar-focus-toggle"
         :aria-label="b.t('完全收起或展开侧栏')" :aria-expanded="!b.state.sidebarCollapsed"
-        :title="b.shortcutTitle(sidebarLabel, 'sidebarFocus')" @click="b.send({ type: 'sidebarFocus' })">
+        :data-tooltip="b.shortcutTitle(sidebarLabel, 'sidebarFocus')" @click="b.send({ type: 'sidebarFocus' })">
         <Icon name="sidebar" :size="20" />
       </button>
-      <button class="icon-button" :title="b.shortcutTitle(b.t('后退'), 'back')" :aria-label="b.t('后退')" @click="b.send({ type: 'back', id: pane?.id })">
+      <button class="icon-button" :data-tooltip="b.shortcutTitle(b.t('后退'), 'back')" :aria-label="b.t('后退')" @click="b.send({ type: 'back', id: pane?.id })">
         <Icon name="arrowLeft" class="navigation-arrow navigation-back" :size="20" />
       </button>
-      <button class="icon-button" :title="b.shortcutTitle(b.t('前进'), 'forward')" :aria-label="b.t('前进')" @click="b.send({ type: 'forward', id: pane?.id })">
+      <button class="icon-button" :data-tooltip="b.shortcutTitle(b.t('前进'), 'forward')" :aria-label="b.t('前进')" @click="b.send({ type: 'forward', id: pane?.id })">
         <Icon name="arrow" class="navigation-arrow navigation-forward" :size="20" />
       </button>
-      <button class="icon-button" :title="b.shortcutTitle(b.t('刷新'), 'reload')" :aria-label="b.t('刷新')"
+      <button class="icon-button" :data-tooltip="b.shortcutTitle(b.t('刷新'), 'reload')" :aria-label="b.t('刷新')"
         :aria-busy="tab?.loading || undefined" @click="b.send({ type: 'reload', id: pane?.id })">
         <span class="navigation-reload-icons" aria-hidden="true">
           <svg ref="reloadIcon" class="navigation-reload" width="20" height="20" viewBox="0 0 16 16"
@@ -174,7 +174,7 @@ const pressIcon = useNavigationPress(reducedMotion);
     </nav>
     <div class="address-bar" data-window-control>
       <button class="address-field" :aria-label="b.t('搜索或输入地址')"
-        :title="pane ? address : b.shortcutTitle(b.t('搜索或输入地址'), 'address')" @click="b.openCommand('edit', pane?.id)">
+        :data-tooltip="pane ? address : b.shortcutTitle(b.t('搜索或输入地址'), 'address')" @click="b.openCommand('edit', pane?.id)">
         <span :key="id" class="address-loading" :class="{ 'is-loading': tab?.loading }" aria-hidden="true" />
         <Transition :key="id + '|' + tab?.url" name="address-swap" :css="!calm && b.animationOn('toast')">
           <span v-if="copied" class="address-copy" role="status">
@@ -185,7 +185,7 @@ const pressIcon = useNavigationPress(reducedMotion);
             <span>{{ b.t("已复制到剪贴板") }}</span>
           </span>
           <span v-else class="address-value">
-            <Icon v-if="b.inPrivate" class="private-indicator" name="shield" :size="16" :title="b.t('无痕浏览')" />
+            <Icon v-if="b.inPrivate" class="private-indicator" name="shield" :size="16" :data-tooltip="b.t('无痕浏览')" />
             <Icon v-else-if="!pane && (!tab || tab.url === 'era://newtab')" name="search" :size="17" />
             <span class="address-label" dir="ltr">
               <span class="address-host">{{ address }}</span>
@@ -199,13 +199,13 @@ const pressIcon = useNavigationPress(reducedMotion);
       </button>
       <div v-if="!pane && web && tab" class="address-tools">
         <button v-if="!b.inPrivate && !b.favoriteById.has(tab.bookmarkId ?? '')" class="icon-button"
-          :aria-label="pinLabel" :title="pinLabel" :aria-pressed="tab.pinned" @click="b.send({ type: 'pin', id })">
+          :aria-label="pinLabel" :data-tooltip="pinLabel" :aria-pressed="tab.pinned" @click="b.send({ type: 'pin', id })">
           <Icon name="toolbarPin" :size="20" />
         </button>
-        <button class="icon-button" :aria-label="b.t('复制链接')" :title="b.t('复制链接')" @click="copyLink">
+        <button class="icon-button" :aria-label="b.t('复制链接')" :data-tooltip="b.t('复制链接')" @click="copyLink">
           <Icon name="toolbarLink" :size="20" />
         </button>
-        <button class="icon-button" :aria-label="b.t('标签页菜单')" :title="b.t('标签页菜单')" aria-haspopup="menu"
+        <button class="icon-button" :aria-label="b.t('标签页菜单')" :data-tooltip="b.t('标签页菜单')" aria-haspopup="menu"
           :aria-expanded="b.contextMenu?.tab?.id === id" @click="showTabMenu">
           <Icon name="toolbarMore" :size="20" />
         </button>
@@ -213,14 +213,14 @@ const pressIcon = useNavigationPress(reducedMotion);
     </div>
     <div class="toolbar-actions" data-window-control>
       <button v-if="b.nativePopup && !b.inPrivate && !b.onboardingOpen" ref="extensionTrigger" type="button" class="icon-button extension-menu-trigger"
-        :class="{ chosen: extensionsOpen }" :aria-label="b.t('扩展')" :title="b.t('扩展')"
+        :class="{ chosen: extensionsOpen }" :aria-label="b.t('扩展')" :data-tooltip="b.t('扩展')"
         aria-haspopup="dialog" :aria-expanded="extensionsOpen"
         @click="b.toggleExtensionMenu($event.currentTarget as HTMLElement, id)">
         <Icon name="toolbarExtension" :size="20" />
       </button>
       <slot />
       <button v-if="pane" class="icon-button"
-        :aria-label="b.t('关闭分屏')" :title="b.t('关闭分屏')"
+        :aria-label="b.t('关闭分屏')" :data-tooltip="b.t('关闭分屏')"
         @click="b.send({ type: 'unsplit', keepRight: pane.id === b.active?.id })">
         <Icon name="close" :size="20" />
       </button>

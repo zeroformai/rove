@@ -12,9 +12,9 @@ test("a pin keeps its name and home, unloads without disappearing, and reopens f
   await page.getByRole("combobox").fill("https://en.wikipedia.org/wiki/Browser");
   await page.keyboard.press("Enter");
   await expect(pin.locator('.tab-title')).toHaveText("Wikipedia");
-  await expect(pin).toHaveAttribute("title", /\/wiki\/Browser$/);
+  await expect(pin).toHaveAttribute("data-tooltip", /\/wiki\/Browser$/);
   await pin.getByRole("button", { name: "返回固定网址 Wikipedia", exact: true }).click();
-  await expect(pin).toHaveAttribute("title", "https://en.wikipedia.org");
+  await expect(pin).toHaveAttribute("data-tooltip", "https://en.wikipedia.org");
   const live = await pin.getAttribute("data-tab-id");
   await pin.click({ button: "middle" });
   await expect(pin).toHaveClass(/unloaded/);
@@ -33,10 +33,10 @@ test("editing a pin changes its saved item without navigating the open page", as
   await page.getByRole("textbox", { name: "固定标签网址" }).fill("https://example.com/home");
   await page.getByRole("button", { name: "保存修改", exact: true }).click();
   await expect(pin.locator('.tab-title')).toHaveText("我的百科");
-  await expect(pin).toHaveAttribute("title", "https://en.wikipedia.org");
+  await expect(pin).toHaveAttribute("data-tooltip", "https://en.wikipedia.org");
   await pin.click({ button: "middle" });
   await pin.click();
-  await expect(pin).toHaveAttribute("title", "https://example.com/home");
+  await expect(pin).toHaveAttribute("data-tooltip", "https://example.com/home");
 });
 
 test("dragging between tabs, favorites and pins converts the saved item", async ({ page }) => {
@@ -81,7 +81,7 @@ test("a saved split reopens a closed half and unloads together from its sidebar 
     await page.getByRole('combobox').fill(`https://example.com/${path}`);
     await page.keyboard.press('Enter');
   }
-  await page.locator('[aria-label="标签页"] .tab-row[title="https://example.com/a"]').click({ button: 'right' });
+  await page.locator('[aria-label="标签页"] .tab-row[data-tooltip="https://example.com/a"]').click({ button: 'right' });
   await page.getByRole('menuitem', { name: '在当前网页旁分屏', exact: true }).click();
   await page.getByRole('button', { name: '固定分屏组合', exact: true }).click();
   await page.keyboard.press('Control+w');

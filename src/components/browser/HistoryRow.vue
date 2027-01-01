@@ -12,7 +12,7 @@ const b = useBrowser();
 
 <template>
   <div class="history-row" :class="{ 'history-indent': indented }">
-    <a class="history-row-main" :href="visit.url" :title="visit.url" data-history-row
+    <a class="history-row-main" :href="visit.url" :data-tooltip="visit.url" data-history-row
       aria-keyshortcuts="Delete" @click.prevent="$emit('open', $event)" @auxclick.middle.prevent="$emit('open', $event)"
       @keydown.delete.exact="!disabled && $emit('remove')" @keydown.backspace.exact="!disabled && $emit('remove')">
       <span class="history-site-icon">
@@ -23,6 +23,6 @@ const b = useBrowser();
       <time class="history-time" :datetime="new Date(visit.visited * 1000).toISOString()">{{ time }}</time>
     </a>
     <button class="history-remove" :aria-label="b.t('移除 {title}', { title: visit.title.trim() || displayUrl(visit.url) })"
-      :title="b.t('从历史记录移除')" :disabled="disabled" @click="$emit('remove')"><Icon name="close" :size="12" /></button>
+      :data-tooltip="b.t('从历史记录移除')" :disabled="disabled" @click="$emit('remove')"><Icon name="close" :size="12" /></button>
   </div>
 </template>

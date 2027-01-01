@@ -136,7 +136,7 @@ function showMenu(e: MouseEvent, tab: Tab) {
     <div :class="b.splitPartner ? 'split-sidebar-top' : 'titlebar-identity'" data-window-drag
       :data-chrome-motion="b.splitPartner ? 'sidebar-toolbar' : 'app-name'">
       <BrowserMenuTrigger />
-      <button v-if="b.splitPartner" class="icon-button" :aria-label="b.t('收起侧栏')" :title="b.shortcutTitle(b.t('收起侧栏'), 'sidebar')"
+      <button v-if="b.splitPartner" class="icon-button" :aria-label="b.t('收起侧栏')" :data-tooltip="b.shortcutTitle(b.t('收起侧栏'), 'sidebar')"
         data-window-control @click="b.send({ type: 'sidebar' })">
         <Icon name="sidebar" :size="14" />
       </button>
@@ -146,7 +146,7 @@ function showMenu(e: MouseEvent, tab: Tab) {
         <div class="sidebar-tabs-page" :inert="b.spaceFormOpen" :aria-hidden="b.spaceFormOpen">
           <div class="sidebar-header">
             <h1 v-if="b.inPrivate" class="space-name"><Icon name="shield" :size="18" /><span>InPrivate</span></h1>
-            <h1 v-else ref="spaceName" class="space-name editable" :class="{compact: !b.settings.largeSpaceNames}" :title="b.t('{name} · 编辑空间', { name: b.space.name })" role="button" tabindex="0" @click="b.toggleSpaceEditor(b.space.id)" @keydown.enter.prevent="b.toggleSpaceEditor(b.space.id)">
+            <h1 v-else ref="spaceName" class="space-name editable" :class="{compact: !b.settings.largeSpaceNames}" :data-tooltip="b.t('{name} · 编辑空间', { name: b.space.name })" role="button" tabindex="0" @click="b.toggleSpaceEditor(b.space.id)" @keydown.enter.prevent="b.toggleSpaceEditor(b.space.id)">
               <SpaceGlyph v-if="b.space.icon" :icon="b.space.icon" :size="b.settings.largeSpaceNames ? 22 : 13" />
               <span>{{ b.space.name }}</span>
             </h1>

@@ -22,8 +22,8 @@ watch(() => [b.reader.id, b.state.activeTab, b.peek], () => { open.value = false
 <template>
   <Transition name="reader-controls" :css="b.animationOn('reader')" appear>
   <div v-if="b.reader.id && b.reader.rect && !b.peek && !b.overlay" :key="b.reader.id" class="reader-controls" :class="{ 'is-closing': b.reader.closing }" :inert="b.reader.closing" :style="position" :data-reader-theme="theme">
-    <button ref="appearanceButton" class="reader-style-button" :aria-label="b.t('阅读外观')" :title="b.t('文字和颜色')" :aria-expanded="open" aria-controls="reader-options" @click="open = !open">Aa</button>
-    <button class="reader-style-button" :aria-label="b.t('退出阅读模式')" :title="b.shortcutTitle(b.t('退出阅读模式'), 'reader')" @click="b.send({ type: 'readerClose' })"><Icon name="close" :size="14" /></button>
+    <button ref="appearanceButton" class="reader-style-button" :aria-label="b.t('阅读外观')" :data-tooltip="b.t('文字和颜色')" :aria-expanded="open" aria-controls="reader-options" @click="open = !open">Aa</button>
+    <button class="reader-style-button" :aria-label="b.t('退出阅读模式')" :data-tooltip="b.shortcutTitle(b.t('退出阅读模式'), 'reader')" @click="b.send({ type: 'readerClose' })"><Icon name="close" :size="14" /></button>
     <Transition name="bubble" :css="b.animationOn('readerOptions')">
       <div v-if="open" class="reader-options-layer" @keydown.esc.stop.prevent="closeOptions">
         <section id="reader-options" class="reader-options bubble-surface" :aria-label="b.t('阅读外观设置')">

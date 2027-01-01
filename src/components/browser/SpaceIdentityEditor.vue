@@ -166,7 +166,7 @@ function onEsc(event: KeyboardEvent) {
         :aria-expanded="picking"
         :aria-controls="pickerId"
         :aria-label="b.t('选择图标')"
-        :title="b.t('选择图标')"
+        :data-tooltip="b.t('选择图标')"
         @click="toggle"
       >
         <SpaceGlyph v-if="icon" :icon="icon" :size="20" />
@@ -211,7 +211,7 @@ function onEsc(event: KeyboardEvent) {
             </div>
             <div class="icon-grid" role="group" :aria-label="query ? b.t('图标搜索结果') : b.t('图标')">
               <p v-if="!presets.length && !results.length" class="icon-empty">{{ b.t('没有找到图标') }}</p>
-              <button v-if="!query" type="button" :title="b.t('无图标')" :aria-label="b.t('无图标')" :aria-pressed="!icon" @click="choose(undefined)">
+              <button v-if="!query" type="button" :data-tooltip="b.t('无图标')" :aria-label="b.t('无图标')" :aria-pressed="!icon" @click="choose(undefined)">
                 <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">
                   <circle cx="8" cy="8" r="5.2" stroke-dasharray="2.2 1.8" />
                 </svg>
@@ -220,7 +220,7 @@ function onEsc(event: KeyboardEvent) {
                 v-for="item in presets"
                 :key="item.id"
                 type="button"
-                :title="b.t(item.label)"
+                :data-tooltip="b.t(item.label)"
                 :aria-label="b.t(item.label)"
                 :aria-pressed="icon === item.id"
                 @click="choose(toggled(item.id, icon), true)"
@@ -231,7 +231,7 @@ function onEsc(event: KeyboardEvent) {
                 v-for="entry in results"
                 :key="entry.emoji"
                 type="button"
-                :title="entry.name"
+                :data-tooltip="entry.name"
                 :aria-label="entry.name"
                 @click="choose(entry.emoji)"
               >

@@ -23,7 +23,7 @@ onMounted(() => dialog.value?.showModal());
         <rect :width="qr.size" :height="qr.size" fill="#fff" />
         <path :d="qr.path" fill="#000" />
       </svg>
-      <p class="tab-qr-url" :title="qr.url">{{ qr.url }}</p>
+      <p class="tab-qr-url" :data-tooltip="qr.url">{{ qr.url }}</p>
     </template>
     <p v-else role="alert">{{ b.t('无法生成二维码。网址可能太长，或包含登录凭据。') }}</p>
     <button type="button" class="primary-button" autofocus @click="emit('close')">{{ b.t('关闭') }}</button>

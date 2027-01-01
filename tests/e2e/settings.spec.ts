@@ -90,7 +90,7 @@ test("default page zoom is selectable and searchable in accessibility settings",
 test("AI Agent settings can be found and site rules can be managed independently", async ({ page }) => {
   await page.getByRole("searchbox", { name: "查找设置" }).fill("黑名单");
   await page.getByRole("button", { name: /AI Agent.*黑名单/ }).click();
-  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("title", "rove://settings/ai-agent");
+  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("data-tooltip", "rove://settings/ai-agent");
   const allowAll = page.getByRole("switch", { name: "允许 MCP 访问所有网站" });
   await expect(allowAll).not.toBeChecked();
   await allowAll.click();
@@ -135,7 +135,7 @@ test("privacy settings expose selectable defaults and a confirmation for selecte
   await camera.click();
   const details = page.getByRole("region", { name: "摄像头", exact: true });
   await expect(details.getByRole("heading", { name: "摄像头" })).toBeFocused();
-  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("title", "rove://settings/privacy/permissions/camera");
+  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("data-tooltip", "rove://settings/privacy/permissions/camera");
   await expect(details.getByRole("radio", { name: "网站可以请求使用摄像头" })).toBeChecked();
   await details.getByRole("radio", { name: "阻止网站使用摄像头" }).check();
   const blockedSites = details.getByRole("group", { name: "阻止的网站" });
@@ -353,7 +353,7 @@ test("interface language updates live, works in settings search and survives a r
   await expect(selector).toHaveValue("en");
   await expect(page.getByRole("tab", { name: "Settings", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Privacy", exact: true })).toBeVisible();
-  await expect(page.locator(".space-name.editable")).toHaveAttribute("title", / · Edit workspace$/);
+  await expect(page.locator(".space-name.editable")).toHaveAttribute("data-tooltip", / · Edit workspace$/);
   await expect(page.getByRole("separator", { name: "Resize sidebar" })).toHaveAttribute("aria-valuetext", /^\d+ pixels$/);
   await page.getByRole("button", { name: "About Rove", exact: true }).click();
   await page.evaluate(() => window.__ERA_RECEIVE__?.({
@@ -555,7 +555,7 @@ test("sidebar animation defaults to Standard and remembers Full", async ({ page 
   await motion.press("Enter");
   const heading = page.getByRole("heading", { name: "动态效果设置", exact: true });
   await expect(heading).toBeFocused();
-  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("title", "rove://settings/appearance/motion");
+  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("data-tooltip", "rove://settings/appearance/motion");
   await expect(appearance).toHaveAttribute("aria-current", "page");
   await expect(animation).toHaveValue("standard");
   await page.getByRole("button", { name: "返回外观", exact: true }).click();
@@ -624,7 +624,7 @@ test("settings are a reusable tab with searchable sections and live preferences"
   await page.getByRole("button", { name: "隐私", exact: true }).click();
   await expect(
     page.getByRole("tab", { name: "设置", exact: true }),
-  ).toHaveAttribute("title", "rove://settings/privacy");
+  ).toHaveAttribute("data-tooltip", "rove://settings/privacy");
   await chooseBrowserMenuItem(page, "设置");
   await expect(
     page.getByRole("tab", { name: "设置", exact: true }),
@@ -650,7 +650,7 @@ test("sidebar density updates row and tile spacing and survives a reload", async
   const favorites = page.locator(".sidebar .favorites");
   await expect(density).toHaveCount(0);
   await page.getByRole("button", { name: "外观", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("title", "rove://settings/appearance");
+  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("data-tooltip", "rove://settings/appearance");
   await expect(density).toHaveValue("standard");
   await expect(tab).toHaveCSS("height", "30px");
   await expect(favorites).toHaveCSS("gap", "6px");
@@ -973,7 +973,7 @@ test("about is a separate, searchable settings pane with both update channels", 
   await page.getByRole("searchbox", { name: "查找设置" }).fill("更新通道");
   await page.getByRole("button", { name: /^关于 Rove.*更新通道/ }).click();
   await expect(page.getByRole("heading", { name: "关于 Rove" })).toBeVisible();
-  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("title", "rove://settings/about");
+  await expect(page.getByRole("tab", { name: "设置", exact: true })).toHaveAttribute("data-tooltip", "rove://settings/about");
   await expect(channel).toHaveValue("preview");
   await expect(page.locator(".settings-page")).toContainText("GitHub");
   await channel.selectOption("canary");

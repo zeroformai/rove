@@ -109,7 +109,7 @@ onBeforeUnmount(saveNote);
       <button class="nt-contribution-link" :aria-label="b.t('打开 GitHub 个人主页')" @click="emit('navigate', `https://github.com/${widget.username}`)">
         <span class="nt-contribution-summary"><strong>{{ total.toLocaleString() }}</strong> contributions in the last year</span>
         <span class="nt-contribution-grid" role="img" :aria-label="b.t('{name} 最近一年的 GitHub 贡献次数：{count}', { name: widget.username ?? '', count: total })">
-          <span v-for="(day, i) in recentDays" :key="i" class="nt-contribution-day" :data-level="day?.level || 0" :style="day ? undefined : { visibility: 'hidden' }" :title="day ? `${day.date}: ${day.count} contributions` : undefined" />
+          <span v-for="(day, i) in recentDays" :key="i" class="nt-contribution-day" :data-level="day?.level || 0" :style="day ? undefined : { visibility: 'hidden' }" :data-tooltip="day ? `${day.date}: ${day.count} contributions` : undefined" />
         </span>
       </button>
       <div class="nt-contribution-legend"><span>Last 17 weeks</span><span>Less <i v-for="level in 5" :key="level" class="nt-contribution-day" :data-level="level - 1" /> More</span></div>

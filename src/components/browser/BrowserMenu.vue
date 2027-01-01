@@ -125,7 +125,7 @@ onBeforeUnmount(() => {
                 <Icon name="shield" :size="16" /><span>{{ b.settings.language === 'en' ? 'New InPrivate window' : '新建 InPrivate 窗口' }}</span><kbd v-if="b.browserShortcutLabel(78, true)">{{ b.browserShortcutLabel(78, true) }}</kbd>
               </button>
               <button v-if="!b.inPrivate" role="menuitem" tabindex="-1" :disabled="b.state.spaces.length >= 16"
-                :title="b.state.spaces.length >= 16 ? b.t('最多创建 16 个工作区') : undefined" @click="b.openSpaceCreation()">
+                :data-tooltip="b.state.spaces.length >= 16 ? b.t('最多创建 16 个工作区') : undefined" @click="b.openSpaceCreation()">
                 <Icon name="spaces" :size="16" /><span>{{ b.t('新建 Space') }}</span>
               </button>
               <button role="menuitem" tabindex="-1" :disabled="!partner || Boolean(b.spaceCreation)" @click="split">
@@ -167,7 +167,7 @@ onBeforeUnmount(() => {
             <hr role="separator" />
             <div role="group" :aria-label="b.t('工具')">
               <button v-if="!b.inPrivate && b.nativePopup && codexAccess !== 'blocked' && (shareableTab || b.codexSharedTab)" role="menuitem" tabindex="-1"
-                :title="codexAccess === 'manual' && !b.codexSharedTab ? b.t('所有已连接的 MCP 客户端都可读取此网页并点击或填写页面元素') : undefined" @click="shareWithMcp">
+                :data-tooltip="codexAccess === 'manual' && !b.codexSharedTab ? b.t('所有已连接的 MCP 客户端都可读取此网页并点击或填写页面元素') : undefined" @click="shareWithMcp">
                 <Icon :name="codexAccess === 'automatic' ? 'agent' : b.codexSharedTab ? 'stop' : 'extension'" :size="16" />
                 <span>{{ b.t(codexAccess === 'automatic' ? '管理 MCP 网站访问' : b.codexSharedTab ? '停止与 MCP 共享' : '允许 MCP 使用此标签页') }}</span>
               </button>
@@ -192,7 +192,7 @@ onBeforeUnmount(() => {
             <div :id="dropTargetsOnly ? 'browser-menu-move-label' : 'browser-menu-spaces-label'" class="browser-menu-label">{{ dropTargetsOnly ? b.t('移动到工作区') : b.t('工作区') }}</div>
             <button v-for="(space, index) in b.state.spaces" :key="space.id" class="space-menu-item" role="menuitem" tabindex="-1"
               :aria-label="b.t('工作区 {name}', { name: space.name })" :aria-current="space.id === b.state.activeSpace ? 'true' : undefined"
-              :title="space.id === b.state.activeSpace && !dropTargetsOnly ? b.t('编辑 {name}', { name: space.name }) : space.name"
+              :data-tooltip="space.id === b.state.activeSpace && !dropTargetsOnly ? b.t('编辑 {name}', { name: space.name }) : space.name"
               :data-tab-drop-space="dropTargetsOnly ? space.id : undefined"
               @click="!dropTargetsOnly && selectSpace(space.id)">
               <SpaceGlyph v-if="space.icon" :icon="space.icon" :size="16" /><Icon v-else name="spaces" :size="16" />

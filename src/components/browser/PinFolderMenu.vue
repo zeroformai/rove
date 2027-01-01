@@ -59,7 +59,7 @@ function save() {
         <fieldset class="folder-color-field">
           <legend>{{ b.t('颜色') }}</legend>
           <div class="folder-color-palette">
-            <label v-for="(option, value) in PIN_FOLDER_COLORS" :key="value" :title="b.t(option.label)" class="folder-color-option">
+            <label v-for="(option, value) in PIN_FOLDER_COLORS" :key="value" :data-tooltip="b.t(option.label)" class="folder-color-option">
               <input v-model="color" type="radio" name="folder-color" :value="value" :aria-label="b.t(option.label)" />
               <span class="folder-color-bubble" :style="{ '--swatch': option.fill }"></span>
             </label>

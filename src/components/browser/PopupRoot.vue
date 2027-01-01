@@ -24,6 +24,7 @@ import PermissionPrompt from "./PermissionPrompt.vue";
 import ExtensionDialog from "./ExtensionDialog.vue";
 import ExtensionMenu from "./ExtensionMenu.vue";
 import ScreenshotPreview from "./ScreenshotPreview.vue";
+import TooltipLayer from "../common/TooltipLayer.vue";
 import { browserKey, browserKeyUp } from "../../lib/browser-key";
 import { shadowBleed, surfaceRegion } from "../../lib/popup-layer";
 import { frameOf } from "../../lib/space-look";
@@ -174,4 +175,5 @@ onBeforeUnmount(() => {
   <ExtensionMenu />
   <ExtensionDialog v-if="b.extensions.popup && !b.quitOpen" />
   <QuitDialog v-if="b.quitOpen" />
+  <TooltipLayer />
 </template>

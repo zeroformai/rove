@@ -102,7 +102,7 @@ async function hide(tab: Tab, event: MouseEvent) {
             type="button"
             class="now-playing-action now-playing-source"
             :aria-label="b.t('转到正在播放的标签页：{name}', { name: title })"
-            :title="title + ' · ' + tab.url"
+            :data-tooltip="title + ' · ' + tab.url"
             @click="b.send({ type: 'activate', id: tab.id })"
           >
             <Favicon :url="tab.url" :favicon="tab.favicon" />
@@ -113,18 +113,18 @@ async function hide(tab: Tab, event: MouseEvent) {
             </span>
           </button>
           <button type="button" class="now-playing-action" :disabled="!playback?.previous"
-            :aria-label="b.t('上一首')" :title="b.t('上一首')" @click="b.controlMedia(tab, 'previous')"
+            :aria-label="b.t('上一首')" :data-tooltip="b.t('上一首')" @click="b.controlMedia(tab, 'previous')"
           ><Icon name="mediaPrevious" :size="17" /></button>
           <button type="button" class="now-playing-action now-playing-toggle" :aria-disabled="pending || undefined"
-            :aria-label="b.t(paused ? '继续播放' : '暂停播放')" :title="b.t(paused ? '继续播放' : '暂停播放')"
+            :aria-label="b.t(paused ? '继续播放' : '暂停播放')" :data-tooltip="b.t(paused ? '继续播放' : '暂停播放')"
             @click="b.toggleMedia(tab)"
           ><Icon :name="paused ? 'mediaPlay' : 'mediaPause'" :size="17" /></button>
           <button type="button" class="now-playing-action" :disabled="!playback?.next"
-            :aria-label="b.t('下一首')" :title="b.t('下一首')" @click="b.controlMedia(tab, 'next')"
+            :aria-label="b.t('下一首')" :data-tooltip="b.t('下一首')" @click="b.controlMedia(tab, 'next')"
           ><Icon name="mediaNext" :size="17" /></button>
           <button type="button" class="now-playing-action"
             :aria-label="b.t(tab.muted ? '取消静音标签页' : '静音标签页')"
-            :title="b.t(tab.muted ? '取消静音标签页' : '静音标签页')" @click="b.toggleMute(tab)"
+            :data-tooltip="b.t(tab.muted ? '取消静音标签页' : '静音标签页')" @click="b.toggleMute(tab)"
           ><Icon :name="tab.muted ? 'mediaMuted' : 'mediaVolume'" :size="17" /></button>
         </div>
         <div class="now-playing-expansion">
@@ -132,10 +132,10 @@ async function hide(tab: Tab, event: MouseEvent) {
             <div class="now-playing-header">
               <NowPlayingTitle :title="title" :reduced="b.settings.reduceMotion || !b.animationOn('mediaTitle') || b.state.sidebarCollapsed" />
               <button type="button" class="now-playing-action" :disabled="!playback?.pictureInPicture"
-                :aria-label="b.t('画中画')" :title="b.t('画中画')" @click="b.controlMedia(tab, 'pictureInPicture')"
+                :aria-label="b.t('画中画')" :data-tooltip="b.t('画中画')" @click="b.controlMedia(tab, 'pictureInPicture')"
               ><Icon name="mediaPictureInPicture" :size="16" /></button>
               <button type="button" class="now-playing-action"
-                :aria-label="b.t('隐藏播放卡片')" :title="b.t('隐藏播放卡片')" @click="hide(tab, $event)"
+                :aria-label="b.t('隐藏播放卡片')" :data-tooltip="b.t('隐藏播放卡片')" @click="hide(tab, $event)"
               ><Icon name="close" :size="16" /></button>
             </div>
             <div class="now-playing-timeline">

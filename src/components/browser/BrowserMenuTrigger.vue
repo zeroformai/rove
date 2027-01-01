@@ -49,7 +49,7 @@ onBeforeUnmount(() => {
     class="icon-button sidebar-action browser-menu-trigger"
     data-window-control
     :class="{ active: b.browserMenuOpen || dragMenuOpen || b.downloadsOpen || b.activeDownloads }"
-    :title="b.activeDownloads ? b.t('浏览器菜单 · {count} 个下载进行中', { count: b.activeDownloads }) : b.t('浏览器菜单')"
+    :data-tooltip="b.activeDownloads ? b.t('浏览器菜单 · {count} 个下载进行中', { count: b.activeDownloads }) : b.t('浏览器菜单')"
     :aria-label="b.t('浏览器菜单')"
     :aria-description="b.activeDownloads ? b.t('{count} 个下载进行中', { count: b.activeDownloads }) : undefined"
     aria-haspopup="menu"

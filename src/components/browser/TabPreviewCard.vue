@@ -81,7 +81,7 @@ onBeforeUnmount(() => { requested.clear(); epoch++; freeze(); });
       </div>
       <div class="tab-preview-captions">
         <div v-for="page in pages" :key="page.key" class="tab-preview-caption">
-          <span>{{ page.title }}</span><small v-if="b.asleep[pageKey(page)]" class="tab-preview-sleep">{{ b.t('已休眠以节省内存') }}</small><small v-else-if="b.previewFailures[pageKey(page)] && !snapshots[pageKey(page)]" :title="displayUrl(page.url)">{{ b.t('暂时无法生成预览') }}</small><small v-else>{{ displayUrl(page.url) }}</small>
+          <span>{{ page.title }}</span><small v-if="b.asleep[pageKey(page)]" class="tab-preview-sleep">{{ b.t('已休眠以节省内存') }}</small><small v-else-if="b.previewFailures[pageKey(page)] && !snapshots[pageKey(page)]" :data-tooltip="displayUrl(page.url)">{{ b.t('暂时无法生成预览') }}</small><small v-else>{{ displayUrl(page.url) }}</small>
         </div>
       </div>
     </section>

@@ -106,7 +106,7 @@ const label = computed(() => {
   <Transition name="sidebar-card" :css="b.animationOn('updateNotice')">
     <div v-if="label" class="sidebar-card-slot">
       <div class="update-notice">
-        <div ref="content" class="update-content" aria-live="polite" :title="b.message(b.updateStatus.message)">
+        <div ref="content" class="update-content" aria-live="polite" :data-tooltip="b.message(b.updateStatus.message)">
           <Icon v-if="offer" name="reload" :size="20" />
           <svg v-else ref="ring" class="update-ring" :class="{ complete: showCurrent }" viewBox="0 0 20 20"
             :role="percent == null ? undefined : 'progressbar'" :aria-hidden="percent == null"
@@ -122,7 +122,7 @@ const label = computed(() => {
             <div>{{ label }}</div>
             <small v-if="offer">{{ b.t("重启以应用更新") }}</small>
           </div>
-          <button v-if="b.canCancelUpdate" type="button" class="cancel-update" :aria-label="b.t('取消')" :title="b.t('取消')" @click="b.cancelUpdate()">
+          <button v-if="b.canCancelUpdate" type="button" class="cancel-update" :aria-label="b.t('取消')" :data-tooltip="b.t('取消')" @click="b.cancelUpdate()">
             <Icon name="close" :size="15" />
           </button>
           <button v-if="offer" type="button" @click="b.installUpdate(offer)">{{ b.t("重启") }}</button>

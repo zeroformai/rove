@@ -108,7 +108,7 @@ watch(() => b.settings.favoritesPerRow, async (_, __, onCleanup) => {
   <div v-if="tiles.length || (drag?.dragging && !drag.folder)" ref="grid" class="favorites" :style="{gridTemplateColumns: b.settings.favoritesPerRow ? `repeat(${b.settings.favoritesPerRow}, minmax(0, 1fr))` : 'repeat(auto-fit, minmax(56px, 1fr))'}" :aria-label="b.t('常用网站')">
     <div v-for="f in tiles" :key="f.id" class="favorite-tile" :class="{ 'favorite-drag-source': drag?.dragging && drag.key === f.id }" :data-bookmark-id="f.id" @contextmenu.prevent="showMenu($event, f)" @mousedown.middle.prevent @auxclick.middle.prevent.stop="b.send({ type: 'bookmarkUnload', id: f.id })">
     <button class="favorite-open" @load.capture="sampleIcon"
-      :title="b.previewTarget === f.id ? undefined : f.title"
+      :data-tooltip="b.previewTarget === f.id ? undefined : f.title"
       :aria-describedby="b.previewTarget === f.id ? 'tab-hover-preview' : undefined"
       :aria-label="f.title"
       :class="{
@@ -120,7 +120,7 @@ watch(() => b.settings.favoritesPerRow, async (_, __, onCleanup) => {
       <Favicon :url="f.url" :favicon="favicon(f)" /><Favicon v-if="partner(f)" :url="partner(f)!.url" :favicon="favicon(partner(f)!)" />
     </button>
     <span v-if="chosen(f)" class="favorite-outline" aria-hidden="true" :style="borderColors(f)" />
-    <button v-if="live(f) || (partner(f) && live(partner(f)!))" class="favorite-close" :aria-label="b.t('卸载网页 {name}', { name: f.title })" :title="b.t('卸载网页（保留常用网站）')" @click.stop="b.send({ type: 'bookmarkUnload', id: f.id })"><Icon name="close" :size="9" /></button>
+    <button v-if="live(f) || (partner(f) && live(partner(f)!))" class="favorite-close" :aria-label="b.t('卸载网页 {name}', { name: f.title })" :data-tooltip="b.t('卸载网页（保留常用网站）')" @click.stop="b.send({ type: 'bookmarkUnload', id: f.id })"><Icon name="close" :size="9" /></button>
     </div>
     <div v-if="drag?.overFavorites && drag.source && tiles.length && !b.settings.favoritesPerRow && b.state.favorites.length < MAX_FAVORITES"
       class="favorite-drag-slot" aria-hidden="true" />

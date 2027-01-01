@@ -109,7 +109,7 @@ test("tab searches one site and a named command runs", async ({ page }) => {
   await expect(field).toHaveAttribute("placeholder", "Search YouTube");
   await field.fill("cats");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("tab", { selected: true })).toHaveAttribute("title", /search_query=cats/);
+  await expect(page.getByRole("tab", { selected: true })).toHaveAttribute("data-tooltip", /search_query=cats/);
   await page.keyboard.press("Control+t");
   await field.fill("settings");
   await page.keyboard.press("Enter");

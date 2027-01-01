@@ -362,7 +362,7 @@ function resize(e: PointerEvent) {
         <PinnedExtensions v-if="b.state.sidebarCollapsed" />
         <button v-if="!b.inPrivate"
           class="icon-button"
-          :title="b.t('固定分屏组合')"
+          :data-tooltip="b.t('固定分屏组合')"
           :aria-label="b.t('固定分屏组合')"
           @click="!b.active.pinned && b.send({ type: 'pin' })"
         >
@@ -399,7 +399,7 @@ function resize(e: PointerEvent) {
         aria-orientation="vertical"
         :aria-valuenow="Math.round(ratio * 100)"
         tabindex="0"
-        :title="b.t('拖动调整比例，单击显示分屏操作')"
+        :data-tooltip="b.t('拖动调整比例，单击显示分屏操作')"
         @keydown.enter.prevent="toggleSplitControls"
         @keydown.space.prevent="toggleSplitControls"
         @pointerdown="resize"

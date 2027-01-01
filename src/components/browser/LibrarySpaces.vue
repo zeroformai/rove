@@ -147,7 +147,7 @@ function scroll(event: WheelEvent) {
         <button class="space-title" :aria-current="space.id === b.space.id" @click="select(space.id)">
           <SpaceGlyph v-if="space.icon" :icon="space.icon" :size="17" /><span>{{ space.name }}</span>
         </button>
-        <button :aria-label="b.t('{name} · 编辑空间', { name: space.name })" :title="b.t('编辑工作区')" @click="edit(space.id)">
+        <button :aria-label="b.t('{name} · 编辑空间', { name: space.name })" :data-tooltip="b.t('编辑工作区')" @click="edit(space.id)">
           <Paintbrush :size="17" trigger="none" aria-hidden="true" />
         </button>
       </header>
@@ -165,7 +165,7 @@ function scroll(event: WheelEvent) {
             <button v-else class="space-tab" :data-page="item.id" :data-parent="item.folderId"
               :class="{ 'space-source': lifted?.row && lifted.key === item.id,
                 'space-gap': lifted?.row && lifted.key === item.id && (lifted.space !== space.id || !!lifted.row.tab.bookmarkId !== (index === 0)) }"
-              :title="(item.row.panes ?? [item.row.tab]).map(title).join('  |  ')"
+              :data-tooltip="(item.row.panes ?? [item.row.tab]).map(title).join('  |  ')"
               @pointerdown="press($event, space.id, item.row)" @click="select(item.id, item.row)">
               <span class="space-pane" v-for="tab in item.row.panes ?? [item.row.tab]" :key="tab.id">
                 <Favicon :url="tab.url" :favicon="tab.favicon" /><span>{{ title(tab) }}</span>
@@ -175,7 +175,7 @@ function scroll(event: WheelEvent) {
         </TransitionGroup>
       </div>
       <footer>
-        <button class="space-grip" :aria-label="b.t('拖动{item}排序', { item: space.name })" :title="b.t('拖动工作区调整顺序。')"
+        <button class="space-grip" :aria-label="b.t('拖动{item}排序', { item: space.name })" :data-tooltip="b.t('拖动工作区调整顺序。')"
           @pointerdown="press($event, space.id)" @keydown.left.prevent="moveSpace(space.id, -1)" @keydown.right.prevent="moveSpace(space.id, 1)">
           <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 2v12M2 8h12M6 4l2-2 2 2M6 12l2 2 2-2M4 6 2 8l2 2M12 6l2 2-2 2"/>
@@ -199,7 +199,7 @@ function scroll(event: WheelEvent) {
     </section>
     </TransitionGroup>
     <p v-if="!columns.length">{{ b.t('没有匹配的结果') }}</p>
-    <button class="space-add" :aria-label="b.t('新建 Space')" :title="b.t('新建 Space')" @click="b.openSpaceCreation()">
+    <button class="space-add" :aria-label="b.t('新建 Space')" :data-tooltip="b.t('新建 Space')" @click="b.openSpaceCreation()">
       <Icon name="plus" :size="17" />
     </button>
   </div>

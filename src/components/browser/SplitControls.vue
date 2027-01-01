@@ -44,10 +44,10 @@ onBeforeUnmount(() => {
     <Transition name="split-controls" :css="b.animationOn('splitControls')">
       <div v-if="controls" class="split-controls" :style="{ left: `${controls.x}px`, top: `${controls.y}px` }">
         <div class="split-controls-surface" role="group" :aria-label="b.t('分屏操作')">
-          <button class="icon-button" type="button" :title="b.shortcutTitle(b.t('对调'), 'swapSplit')" :aria-label="b.t('对调')" @click="swap">
+          <button class="icon-button" type="button" :data-tooltip="b.shortcutTitle(b.t('对调'), 'swapSplit')" :aria-label="b.t('对调')" @click="swap">
             <Icon name="swap" :size="16" />
           </button>
-          <button class="icon-button" type="button" :title="fullscreenLabel" :aria-label="fullscreenLabel"
+          <button class="icon-button" type="button" :data-tooltip="fullscreenLabel" :aria-label="fullscreenLabel"
             @click="toggleFullscreen">
             <Icon :name="fullscreen ? 'contract' : 'expand'" :size="16" />
           </button>

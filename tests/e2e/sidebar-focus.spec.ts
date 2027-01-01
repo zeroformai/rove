@@ -5,7 +5,7 @@ test("the first navigation button toggles the same full sidebar mode as Ctrl+Shi
   await page.goto("/");
   const toggle = page.locator(".browser-navigation button").first();
   await expect(toggle).toHaveAccessibleName("完全收起或展开侧栏");
-  await expect(toggle).toHaveAttribute("title", /Ctrl\s*\+\s*Shift\s*\+\s*F/);
+  await expect(toggle).toHaveAttribute("data-tooltip", /Ctrl\s*\+\s*Shift\s*\+\s*F/);
   await expect(page.locator(".address-field svg")).toBeHidden();
   await page.locator(".address-bar").hover();
   await expect(page.locator(".address-field svg")).toBeVisible();

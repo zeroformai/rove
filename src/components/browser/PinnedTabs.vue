@@ -53,7 +53,7 @@ function openMenu(event: MouseEvent, id?: string) {
   <div v-if="hasPins || drag?.state.value" class="pinned-area">
     <div v-if="hasPins" class="section-label pin-section-heading" data-pin-root-target @contextmenu.prevent="openMenu($event)">
       <span>{{ b.t('固定标签') }}</span>
-      <button type="button" class="pin-folder-action" :aria-label="b.t('新建文件夹')" :title="b.t('新建文件夹')"
+      <button type="button" class="pin-folder-action" :aria-label="b.t('新建文件夹')" :data-tooltip="b.t('新建文件夹')"
         aria-haspopup="dialog" @click="openMenu($event)">
         <Icon name="plus" :size="14" />
       </button>
@@ -74,14 +74,14 @@ function openMenu(event: MouseEvent, id?: string) {
           'pin-folder-active': folder.collapsed && containsActive(folder),
           'pin-folder-drop': drag?.state.value?.intoFolder === folder.id,
         }" :data-pin-folder-header="folder.id" @contextmenu.prevent.stop="openMenu($event, folder.id)">
-          <button type="button" class="pin-folder-toggle" :aria-expanded="!folder.collapsed" :title="folder.name"
+          <button type="button" class="pin-folder-toggle" :aria-expanded="!folder.collapsed" :data-tooltip="folder.name"
             :aria-description="folder.collapsed && containsActive(folder) ? b.t('包含当前网页') : undefined" @click="toggle(folder)">
             <PinFolderIcon :data-color="folder.color ?? 'default'"
               :style="{ '--folder-color': folder.color && folder.color !== 'default' ? PIN_FOLDER_COLORS[folder.color].fill : undefined }" />
             <span>{{ folder.name }}</span>
           </button>
           <button type="button" class="pin-folder-action pin-folder-more" :aria-label="b.t('{name}的文件夹操作', { name: folder.name })"
-            aria-haspopup="menu" :title="b.t('文件夹操作')" @click="openMenu($event, folder.id)">
+            aria-haspopup="menu" :data-tooltip="b.t('文件夹操作')" @click="openMenu($event, folder.id)">
             <Icon name="more" :size="14" />
           </button>
         </div>

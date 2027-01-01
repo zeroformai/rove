@@ -107,7 +107,7 @@ onBeforeUnmount(() => clearTimeout(timer));
           type="button"
           class="find-scope"
           :aria-pressed="b.findBoth"
-          :title="b.t('同时查找左右网页')"
+          :data-tooltip="b.t('同时查找左右网页')"
           @click="toggleBoth"
         >{{ b.t('两侧') }}</button>
         <div v-if="b.findBoth" class="find-panes" role="group" :aria-label="b.t('选择匹配所在窗格')">
@@ -119,7 +119,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         <button
           class="find-button"
           type="button"
-          :title="b.t('上一个匹配 (Shift+Enter)')"
+          :data-tooltip="b.t('上一个匹配 (Shift+Enter)')"
           :aria-label="b.t('上一个匹配')"
           :disabled="!hasMatches"
           @click="b.findStep(true)"
@@ -129,7 +129,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         <button
           class="find-button"
           type="button"
-          :title="b.t('下一个匹配 (Enter)')"
+          :data-tooltip="b.t('下一个匹配 (Enter)')"
           :aria-label="b.t('下一个匹配')"
           :disabled="!hasMatches"
           @click="b.findStep(false)"
@@ -139,7 +139,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         <button
           class="find-button find-done"
           type="button"
-          :title="b.t('关闭查找 (Esc)')"
+          :data-tooltip="b.t('关闭查找 (Esc)')"
           :aria-label="b.t('关闭查找')"
           @click="b.closeFind()"
         >

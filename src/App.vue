@@ -15,6 +15,7 @@ import FindBar from "./components/browser/FindBar.vue";
 import StatusToast from "./components/browser/StatusToast.vue";
 import ActionToast from "./components/browser/ActionToast.vue";
 import ErrorToast from "./components/browser/ErrorToast.vue";
+import TooltipLayer from "./components/common/TooltipLayer.vue";
 import QuitDialog from "./components/browser/QuitDialog.vue";
 import PermissionPrompt from "./components/browser/PermissionPrompt.vue";
 import Icon from "./components/common/Icon.vue";
@@ -299,7 +300,7 @@ onBeforeUnmount(() => {
         v-if="b.state.sidebarCollapsed && !b.state.sidebarHidden"
         class="reveal-sidebar icon-button"
         :aria-label="b.t('展开侧栏')"
-        :title="b.t('展开侧栏 (Ctrl+B)')"
+        :data-tooltip="b.t('展开侧栏 (Ctrl+B)')"
         @click="b.send({ type: 'sidebar' })"
       >
         <Icon name="sidebar" /></button
@@ -326,6 +327,7 @@ onBeforeUnmount(() => {
         :key="b.permissionPrompt.id" :prompt="b.permissionPrompt" auto-focus />
     </Transition>
     <QuitDialog v-if="!b.nativePopup && b.quitOpen" />
+    <TooltipLayer />
   </div>
 </template>
 

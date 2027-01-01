@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
       <header class="peek-header">
         <span class="peek-favicon" :class="{ loading: b.peek.loading }"
           ><Favicon :url="b.peek.url" :favicon="b.peek.favicon" /></span
-        ><span class="peek-host" :title="b.peek.url">{{
+        ><span class="peek-host" :data-tooltip="b.peek.url">{{
           host(b.peek.url)
         }}</span
         ><span class="peek-loading" role="status">{{
@@ -324,21 +324,21 @@ onBeforeUnmount(() => {
           v-if="b.peekCanSplit"
           class="peek-button"
           :aria-label="b.t('在右侧并排打开')"
-          :title="b.t('在右侧并排打开')"
+          :data-tooltip="b.t('在右侧并排打开')"
           @click="b.send({ type: 'peekSplit', id: b.peek.id })"
         >
           <Icon name="split" :size="17" /></button
         ><button
           class="peek-button"
           :aria-label="b.t('将预览转为标签页')"
-          title="Open as Tab"
+          data-tooltip="Open as Tab"
           @click="b.send({ type: 'peekPromote' })"
         >
           <Icon name="expand" :size="17" /></button
         ><button
           class="peek-button"
           :aria-label="b.t('关闭 Peek')"
-          :title="b.t('关闭 Peek (Esc)')"
+          :data-tooltip="b.t('关闭 Peek (Esc)')"
           @click="close"
         >
           <Icon name="close" :size="17" />

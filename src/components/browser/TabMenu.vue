@@ -240,7 +240,7 @@ function act(type: string, extra = {}) {
               }}
             </button>
           </template>
-          <button v-if="sleepSite && !b.linux" role="menuitemcheckbox" :aria-checked="keepAwake" :title="sleepSite" @click="toggleKeepAwake">
+          <button v-if="sleepSite && !b.linux" role="menuitemcheckbox" :aria-checked="keepAwake" :data-tooltip="sleepSite" @click="toggleKeepAwake">
             <Icon :name="keepAwake ? 'check' : 'sun'" />{{ b.t('此网站保持唤醒') }}
           </button>
           <template v-if="isActive && isWeb">

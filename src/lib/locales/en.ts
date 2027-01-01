@@ -209,6 +209,7 @@ export const english: Readonly<Record<string, string>> = {
   "标签页总览淡入淡出": "Fade the tab overview",
   "权限请求弹出": "Open permission prompts",
   "提示消息滑入与滑出": "Slide notifications in and out",
+  "提示气泡缩放": "Scale tooltip bubbles",
   "错误提示抖动": "Shake error messages",
   "按钮悬停时变色": "Fade button hover colors",
   "按下时缩放": "Scale on press",

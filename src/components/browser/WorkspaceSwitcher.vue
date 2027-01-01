@@ -45,7 +45,7 @@ function tiltTreasures(event: PointerEvent) {
     <button
       class="icon-button sidebar-action"
       ref="libraryButton"
-      :title="b.t('资料库')"
+      :data-tooltip="b.t('资料库')"
       :aria-label="b.t('资料库')"
       @pointerenter="tiltTreasures"
       :aria-expanded="b.libraryOpen"
@@ -70,14 +70,14 @@ function tiltTreasures(event: PointerEvent) {
       <label v-for="space in b.state.spaces" :key="space.id" class="space-switch" :class="{ 'has-icon': space.icon }">
         <input class="space-dot"
           type="radio" name="active-space" :value="space.id" :checked="space.id === b.state.activeSpace"
-          :title="space.name" :aria-label="space.name" :disabled="b.spaceFormOpen"
+          :data-tooltip="space.name" :aria-label="space.name" :disabled="b.spaceFormOpen"
           @change="b.send({ type: 'space', id: space.id })" />
         <SpaceGlyph v-if="space.icon" :icon="space.icon" :size="15" class="space-dot-icon" aria-hidden="true" />
       </label>
     </div>
     <button v-if="!b.inPrivate"
       class="icon-button sidebar-action"
-      :title="b.state.spaces.length >= 16 ? b.t('最多创建 16 个工作区') : b.t('新建 Space')"
+      :data-tooltip="b.state.spaces.length >= 16 ? b.t('最多创建 16 个工作区') : b.t('新建 Space')"
       :aria-label="b.t('新建 Space')"
       :disabled="b.spaceFormOpen || b.state.spaces.length >= 16"
       @click="b.openSpaceCreation()"

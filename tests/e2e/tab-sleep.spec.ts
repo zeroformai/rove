@@ -49,7 +49,7 @@ test("a sleeping tab shows Zigzag's dashed ring and says why", async ({ page }) 
   );
   await expect(row).toHaveClass(/sleeping/);
   await expect(row).toHaveAttribute("data-sleeping", "true");
-  await expect(row).toHaveAttribute("title", /已休眠以节省内存/);
+  await expect(row).toHaveAttribute("data-tooltip", /已休眠以节省内存/);
   const ring = await row.evaluate((element) => {
     const style = getComputedStyle(element.querySelector(".tab-picture")!, "::after");
     return {
@@ -69,7 +69,7 @@ test("a sleeping tab shows Zigzag's dashed ring and says why", async ({ page }) 
   );
   await expect(row).not.toHaveClass(/sleeping/);
   await expect(row).not.toHaveAttribute("data-sleeping");
-  await expect(row).toHaveAttribute("title", "https://alpha.example/");
+  await expect(row).toHaveAttribute("data-tooltip", "https://alpha.example/");
 });
 
 test("sleepState restores rings for a renderer that starts late, and a closed tab's ring goes", async ({

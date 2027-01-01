@@ -92,7 +92,7 @@ function addSite(list: CodexSiteList) {
       <li v-for="site in b.settings.codexAccess[list]" :key="site" class="setting-row">
         <span dir="ltr">{{ site }}</span>
         <button type="button" class="icon-button" :aria-label="b.t('移除 {title}', { title: site })"
-          :title="b.t('移除 {title}', { title: site })" @click="update({ kind: 'site', list, site, add: false })">
+          :data-tooltip="b.t('移除 {title}', { title: site })" @click="update({ kind: 'site', list, site, add: false })">
           <Icon name="trash" :size="15" />
         </button>
       </li>
