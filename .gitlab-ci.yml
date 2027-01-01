@@ -1,5 +1,7 @@
 # Verify the web client and reuse its build in the Linux and Windows packages.
 workflow:
+  auto_cancel:
+    on_new_commit: interruptible
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
@@ -19,6 +21,7 @@ variables:
 frontend:
   stage: verify
   image: node:22-bookworm
+  interruptible: true
   cache:
     key:
       files:
@@ -29,7 +32,7 @@ frontend:
   variables:
     NPM_CONFIG_CACHE: "$CI_PROJECT_DIR/.npm"
   script:
-    - npm ci --prefer-offline
+    - npm ci --prefer-offline --no-audit --no-fund
     - npm test
     - npm run build
   artifacts:
@@ -48,23 +51,42 @@ linux-package:
     - job: frontend
       artifacts: true
   timeout: 40 minutes
+  interruptible: true
   variables:
     CARGO_HOME: "$CI_PROJECT_DIR/.cache/cargo"
     CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: "1"
   cache:
-    key:
-      prefix: linux-x64-bookworm-rust-1.99.1
-      files:
-        - native/Cargo.lock
+    key: linux-x64-bookworm-rust-1.99.1-${CI_COMMIT_REF_SLUG}
+    fallback_keys:
+      - linux-x64-bookworm-rust-1.99.1-${CI_DEFAULT_BRANCH}
     paths:
+      - .cache/apt/
       - .cache/cargo/registry/index/
       - .cache/cargo/registry/cache/
+      - native/target/x86_64-unknown-linux-gnu/release/deps/
+      - native/target/x86_64-unknown-linux-gnu/release/build/
+      - native/target/x86_64-unknown-linux-gnu/release/.fingerprint/
+      - native/target/x86_64-unknown-linux-gnu/release/incremental/
+      - native/target/x86_64-unknown-linux-gnu/release/rove
+      - native/target/x86_64-unknown-linux-gnu/release/rove.d
   before_script:
     - |
+      APT_CACHE="$CI_PROJECT_DIR/.cache/apt"
+      mkdir -p "$APT_CACHE/lists/partial" "$APT_CACHE/archives/partial"
+      rm -f "$APT_CACHE/lists/lock" "$APT_CACHE/lists/partial/lock"
       # The Linux Runner cannot reliably reach the default Debian and crates.io endpoints.
       sed -i 's|^URIs: http://deb.debian.org/|URIs: https://mirrors.ustc.edu.cn/|' /etc/apt/sources.list.d/debian.sources
-      apt-get -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update
-    - DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev nodejs
+      apt-get -o "Dir::State::lists=$APT_CACHE/lists" \
+        -o "Dir::Cache::archives=$APT_CACHE/archives" \
+        -o APT::Update::Error-Mode=any -o Acquire::Retries=2 update
+    - |
+      APT_CACHE="$CI_PROJECT_DIR/.cache/apt"
+      DEBIAN_FRONTEND=noninteractive apt-get \
+        -o "Dir::State::lists=$APT_CACHE/lists" \
+        -o "Dir::Cache::archives=$APT_CACHE/archives" \
+        -o APT::Keep-Downloaded-Packages=true \
+        install -y --no-install-recommends pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev nodejs
     - |
       mkdir -p "$CARGO_HOME"
       cat > "$CARGO_HOME/config.toml" <<'EOF'
@@ -109,8 +131,22 @@ windows-installer:
     - job: frontend
       artifacts: true
   timeout: 90 minutes
+  interruptible: true
+  cache:
+    key: windows-x64-msvc-rust-${CI_COMMIT_REF_SLUG}
+    fallback_keys:
+      - windows-x64-msvc-rust-${CI_DEFAULT_BRANCH}
+    paths:
+      - native/target/x86_64-pc-windows-msvc/release/deps/
+      - native/target/x86_64-pc-windows-msvc/release/build/
+      - native/target/x86_64-pc-windows-msvc/release/.fingerprint/
+      - native/target/x86_64-pc-windows-msvc/release/incremental/
+      - native/target/x86_64-pc-windows-msvc/release/rove.exe
+      - native/target/x86_64-pc-windows-msvc/release/rove.pdb
+      - native/target/x86_64-pc-windows-msvc/release/rove.d
   variables:
     CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: "1"
     RUSTFLAGS: "-C target-feature=+crt-static"
   before_script:
     - |
