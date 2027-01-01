@@ -215,6 +215,18 @@ try {
     'background tabs can sleep again after clearing the exception');
   checks.push('按站点设置保持唤醒会唤醒同域名后台标签；取消后恢复自动休眠');
 
+  const sleeper = (await events('sleep')).slice(protectedAt).find(event => event.asleep);
+  const wakeAt = (await events('sleep')).length;
+  await send({ type: 'activate', id: sleeper.id });
+  await send({ type: 'navigate', url: base + '/after-sleep', id: sleeper.id });
+  await waitFor(async () => {
+    const tab = await tabFor(base + '/after-sleep');
+    return tab?.id === sleeper.id && tab.title === 'after-sleep #1' && !tab.loading;
+  }, 'navigation immediately after waking');
+  assert.ok((await events('sleep')).slice(wakeAt).some(event => event.id === sleeper.id && !event.asleep));
+  assert.equal(loads['/after-sleep'], 1);
+  checks.push('唤醒休眠标签时立即打开新网址能一次完成加载');
+
   const report = {
     passed: true,
     profile,

@@ -52,9 +52,15 @@ struct Page {
     container: gtk::Box,
     instance: u64,
     url: String,
+    reduce_motion: bool,
 }
 
 impl Page {
+    fn sync_back_swipe(&self) {
+        let script = crate::back_swipe::configure(self.view.can_go_back(), self.reduce_motion);
+        self.view.evaluate_javascript(script, Some("roveSwipe"), None, None::<&gio::Cancellable>, |_| {});
+    }
+
     fn place(&self, rect: Option<Rect>) {
         if let Some(rect) = rect.filter(|r| r.width >= 1. && r.height >= 1.) {
             let x = rect.x.max(0.).round() as i32;
@@ -167,6 +173,10 @@ impl Pages {
         }
         for (id, page) in &mut self.pages {
             let tab = tabs[id.as_str()];
+            if page.reduce_motion != state.settings.reduce_motion {
+                page.reduce_motion = state.settings.reduce_motion;
+                page.sync_back_swipe();
+            }
             if page.url != tab.url {
                 page.url.clone_from(&tab.url);
                 page.view.load_uri(&page.url);
@@ -196,6 +206,12 @@ impl Pages {
         self.instance += 1;
         let instance = self.instance;
         let view = WebView::builder().web_context(&self.context).build();
+        if let Some(manager) = view.user_content_manager() {
+            manager.add_script(&UserScript::for_world(
+                crate::back_swipe::SCRIPT, UserContentInjectedFrames::TopFrame,
+                UserScriptInjectionTime::Start, "roveSwipe", &[], &[],
+            ));
+        }
         let selection = menu_selection(&view);
         view.connect_context_menu({
             let labels = self.link_labels.clone();
@@ -404,6 +420,7 @@ impl Pages {
             container,
             instance,
             url: tab.url.clone(),
+            reduce_motion: false,
         }
     }
 
@@ -420,6 +437,9 @@ impl Pages {
                     .get_mut(&id)
                     .filter(|page| page.instance == instance)?;
                 let tab = state.tabs.iter_mut().find(|tab| tab.id == id)?;
+                if matches!(change, Change::Finished | Change::Location) {
+                    page.sync_back_swipe();
+                }
                 let mut changed = false;
                 if matches!(change, Change::Started | Change::Finished) {
                     let loading = page.view.is_loading();

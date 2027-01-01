@@ -75,6 +75,7 @@ use wry::{
 };
 
 mod recovery;
+mod startup;
 
 static ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../dist");
 const AGENT_TAB_PAGE_SIZE: usize = 8;
@@ -100,10 +101,10 @@ impl HistoryAction {
         }
     }
 
-    fn navigate(self, page: &WebView) -> wry::Result<()> {
+    fn navigate(self, page: &Page) -> wry::Result<()> {
         match self {
-            Self::Back => page.go_back(),
-            Self::Forward => page.go_forward(),
+            Self::Back => page.view.go_back(),
+            Self::Forward => page.view.go_forward(),
             Self::Reload => page.reload(),
         }
     }
@@ -218,6 +219,7 @@ enum Event {
     RecoverWebViews,
     Title(String, isize, String),
     Load(String, isize, PageLoad),
+    HistoryChanged(String, isize),
     Source(String, isize, String, bool),
     PageFullscreen(String, isize, bool),
     Favicon(String, String, String),
@@ -332,6 +334,10 @@ impl Drop for WebPopupRequest {
 type WebPopupInbox = Rc<RefCell<VecDeque<WebPopupRequest>>>;
 
 impl Page {
+    fn sync_back_swipe(&self, reduce_motion: bool) {
+        let script = crate::back_swipe::configure(self.view.can_go_back().unwrap_or(false), reduce_motion);
+        let _ = self.view.evaluate_script(script);
+    }
     fn exit_fullscreen(&self) -> wry::Result<()> {
         self.view.evaluate_script("if (document.fullscreenElement) document.exitFullscreen()")
     }
@@ -437,14 +443,17 @@ impl Page {
     /// Shows the page again after it slept, and resumes it explicitly. WebView2
     /// also resumes a suspended page when it becomes visible; doing both keeps
     /// the wake immediate and the state certain.
-    fn wake(&self) {
-        if !self.sleeping.replace(false) {
-            return;
+    fn wake(&self) -> bool {
+        if !self.sleeping.get() {
+            return false;
         }
-        if let Ok(web) = self.view.webview().cast::<ICoreWebView2_3>() {
-            // SAFETY: the controller belongs to this live Page on the UI thread.
-            let _ = unsafe { web.Resume() };
+        // SAFETY: the controller belongs to this live Page on the UI thread.
+        if let Err(error) = self.view.webview().cast::<ICoreWebView2_3>().and_then(|web| unsafe { web.Resume() }) {
+            eprintln!("Rove resume page: {error}");
+            return false;
         }
+        self.sleeping.set(false);
+        true
     }
 }
 struct Peek {
@@ -636,7 +645,7 @@ struct App {
     last_focused_view: Rc<Cell<HWND>>,
     window: Option<Window>,
     window_size: WindowSize,
-    first_show: bool,
+    startup: Option<startup::FirstShow>,
     context: WebContext,
     /// Reuse the first WebView2 environment for every controller in the
     /// browsing profile. WebContext only stores its data path on Windows.
@@ -888,7 +897,7 @@ pub fn run(update_message: Option<String>) -> Result<(), Box<dyn std::error::Err
         window_size: storage.window_size().unwrap_or(WindowSize {
             width: 1280., height: 820., maximized: false,
         }),
-        first_show: true,
+        startup: None,
         context: WebContext::new(Some(browsing_data)),
         web_environment: None,
         web_recovery: Default::default(),
@@ -1055,9 +1064,30 @@ impl App {
         self.emit(json!({"type":"quitConfirmation","visible":true}));
         false
     }
+    fn show_main_window(&mut self) {
+        let Some(window) = &self.window else { return };
+        let first = self.startup.take().is_some();
+        window.set_visible(true);
+        // winit caches visibility. A window hidden externally can still be
+        // flagged as visible, in which case set_visible(true) does nothing.
+        if window.is_visible() == Some(false) {
+            if let Some(hwnd) = self.window_hwnd() {
+                use windows::Win32::UI::WindowsAndMessaging::{ShowWindow, SW_SHOW};
+                let _ = unsafe { ShowWindow(hwnd, SW_SHOW) };
+            }
+        }
+        if first && self.window_size.maximized {
+            window.set_maximized(true);
+        }
+        if let Some(caption) = &self.caption {
+            if let Err(e) = caption.refresh(window.scale_factor()) {
+                self.error(e);
+            }
+        }
+    }
     fn remember_window_size(&mut self) {
         let Some(window) = &self.window else { return };
-        if self.first_show || self.fullscreen_page.is_some() || window.is_minimized() == Some(true) {
+        if self.startup.is_some() || self.fullscreen_page.is_some() || window.is_minimized() == Some(true) {
             return;
         }
         self.window_size.maximized = window.is_maximized();
@@ -1245,15 +1275,18 @@ impl App {
         });
     }
     fn page(&self) -> Option<&WebView> {
+        self.current_page().map(|page| &page.view)
+    }
+    fn current_page(&self) -> Option<&Page> {
         if let Some((id, hwnd)) = &self.fullscreen_page {
             if let Some(page) = self.page_with_handle(id, *hwnd) {
-                return Some(&page.view);
+                return Some(page);
             }
         }
         self.peek
             .as_ref()
-            .map(|p| &p.page.view)
-            .or_else(|| self.pages.get(&self.state.active_tab).map(|p| &p.view))
+            .map(|p| &p.page)
+            .or_else(|| self.pages.get(&self.state.active_tab))
     }
     fn page_with_handle(&self, id: &str, hwnd: isize) -> Option<&Page> {
         self.peek.as_ref().filter(|peek| peek.tab.id == id).map(|peek| &peek.page)
@@ -2716,8 +2749,8 @@ impl App {
             .with_initialization_script(include_str!("peek-links.js"))
             .with_initialization_script(include_str!("chrome-store-install.js"))
             .with_initialization_script_for_main_only(include_str!("now-playing-session.js"), false)
-            // Zigzag's SwipeNavigation: WebView2 performs the macOS-style
-            // two-finger back/forward swipe itself, including its own animation.
+            // Keep native forward navigation and a fallback for gestures the page cannot claim.
+            .with_initialization_script(crate::back_swipe::SCRIPT)
             .with_back_forward_navigation_gestures(true)
             // The page adapters use standard window requests. Websites have no application IPC.
             .build_as_child(self.window.as_ref().unwrap())?;
@@ -2787,7 +2820,7 @@ impl App {
         // opener and subsequent JS location changes. The engine starts the load.
         if !web_popup {
             page.navigation.host_navigation.set(model::is_local_file(&tab.url));
-            page.view.load_url(&tab.url)?;
+            page.load_url(&tab.url, false)?;
         }
         Ok(page)
     }
@@ -3023,7 +3056,7 @@ impl App {
                     && id != &self.state.active_tab
                     && second != Some(id.as_str())
                     && !self.playing.contains(id)
-                    && !tab.loading,
+                    && !tab.loading && !page.renderer.loading(),
                 favorite,
             });
         }
@@ -3078,7 +3111,7 @@ impl App {
             let Some(id) = self.sleep_queue.pop_front() else { return };
             let Some(page) = self.pages.get(&id) else { continue };
             let Some(tab) = self.state.tabs.iter().find(|tab| tab.id == id) else { continue };
-            if self.state.keeps_site_awake(&tab.url) {
+            if tab.loading || page.renderer.loading() || self.state.keeps_site_awake(&tab.url) {
                 continue;
             }
             if page.sleeping.get() || page.sleep_pending.get() {
@@ -3125,15 +3158,14 @@ impl App {
     /// A suspension finished. If the page came back on screen meanwhile (or the
     /// setting was turned off), wake it; otherwise tell the UI its row is asleep.
     fn sleep_done(&mut self, id: &str, slept: bool) {
-        let present = self.pages.contains_key(id);
-        let mut stale = false;
         if let Some(page) = self.pages.get(id) {
             page.sleep_pending.set(false);
             if slept {
                 let second = self.state.active().and_then(|t| t.split_with.as_deref());
-                stale = !self.state.settings.sleep_tabs
+                let stale = !self.state.settings.sleep_tabs
+                    || page.renderer.loading()
                     || self.state.tabs.iter().find(|tab| tab.id == id)
-                        .is_some_and(|tab| self.state.keeps_site_awake(&tab.url))
+                        .is_some_and(|tab| tab.loading || self.state.keeps_site_awake(&tab.url))
                     || page.visible.get()
                     || id == self.state.active_tab
                     || second == Some(id)
@@ -3141,6 +3173,7 @@ impl App {
                 if stale {
                     page.wake();
                 }
+                self.emit(json!({"type":"sleep","id":id,"asleep":page.sleeping.get()}));
             } else {
                 page.sleep_failed_at.set(Some(Instant::now()));
             }
@@ -3152,27 +3185,16 @@ impl App {
                 if slept { "asleep" } else { "refused" }
             );
         }
-        // A tab closed while its suspension was in flight has no row to mark.
-        if slept && present {
-            self.emit(json!({"type":"sleep","id":id,"asleep":!stale}));
-        }
         self.pump_sleep();
     }
 
     /// Settings › 标签页 turned sleeping off: give every sleeping page back.
     fn wake_all_sleeping(&mut self) {
         self.sleep_queue.clear();
-        let ids: Vec<String> = self
-            .pages
-            .iter()
-            .filter(|(_, page)| page.sleeping.get())
-            .map(|(id, _)| id.clone())
-            .collect();
-        for id in ids {
-            if let Some(page) = self.pages.get(&id) {
-                page.wake();
+        for (id, page) in &self.pages {
+            if page.wake() {
+                self.emit(json!({"type":"sleep","id":id,"asleep":false}));
             }
-            self.emit(json!({"type":"sleep","id":id,"asleep":false}));
         }
     }
 
@@ -3180,8 +3202,7 @@ impl App {
     fn wake_exempt_sleeping(&self) {
         for tab in &self.state.tabs {
             if let Some(page) = self.pages.get(&tab.id) {
-                if page.sleeping.get() && self.state.keeps_site_awake(&tab.url) {
-                    page.wake();
+                if page.sleeping.get() && self.state.keeps_site_awake(&tab.url) && page.wake() {
                     self.emit(json!({"type":"sleep","id":tab.id,"asleep":false}));
                 }
             }
@@ -3667,6 +3688,9 @@ impl App {
             .collect();
         for id in changed {
             self.invalidate_thumbnail(&id);
+            if self.pages.get(&id).is_some_and(Page::wake) {
+                self.emit(json!({"type":"sleep","id":id,"asleep":false}));
+            }
         }
         for (id, page) in &mut self.pages {
             if let Some(&index) = tab_positions.get(id) {
@@ -3674,7 +3698,7 @@ impl App {
                 page.navigation.bookmarked.set(tab.bookmark_id.is_some());
                 if page.url != tab.url {
                     page.navigation.host_navigation.set(true);
-                    page.view.load_url(&tab.url)?;
+                    page.load_url(&tab.url, false)?;
                     page.url = tab.url.clone();
                 }
             }
@@ -3850,8 +3874,7 @@ impl App {
         for &(id, page, visible) in &visibility {
             if !visible { continue; }
             page.set_visible(true)?;
-            if page.sleeping.get() {
-                page.wake();
+            if page.wake() {
                 if let Some(id) = id {
                     self.emit(json!({"type":"sleep","id":id,"asleep":false}));
                 }
@@ -4924,7 +4947,7 @@ impl App {
                             return Err("tab_busy");
                         }
                         if page.sleeping.get() {
-                            page.wake();
+                            if !page.wake() { return Err("tab_busy"); }
                             self.emit(json!({"type": "sleep", "id": id, "asleep": false}));
                         }
                         self.sleep_queue.retain(|queued| queued != &id);
@@ -4968,7 +4991,7 @@ impl App {
         Ok(tab)
     }
 
-    fn history_page(&mut self, id: Option<&str>) -> Option<&WebView> {
+    fn history_page(&mut self, id: Option<&str>) -> Option<&Page> {
         if id.is_some_and(|id| !self.state.visible_tab(id)) {
             return None;
         }
@@ -4981,15 +5004,15 @@ impl App {
             if let Err(error) = self.sync() { self.error(error); }
         }
         match id {
-            Some(id) => self.pages.get(id).map(|page| &page.view),
-            None => self.page(),
+            Some(id) => self.pages.get(id),
+            None => self.current_page(),
         }
     }
 
     fn agent_history(&mut self, id: &str, action: HistoryAction) -> Result<serde_json::Value, &'static str> {
         self.agent_visible_tab(id)?;
         let page = self.history_page(Some(id)).ok_or("page_unavailable")?;
-        if !action.available(page).map_err(|_| "navigation_rejected")? {
+        if !action.available(&page.view).map_err(|_| "navigation_rejected")? {
             return Err("history_unavailable");
         }
         action.navigate(page).map_err(|_| "navigation_rejected")?;
@@ -5683,7 +5706,7 @@ impl App {
                 }) {
                     Ok(url) => {
                         let peek = self.peek.as_mut().unwrap();
-                        match peek.page.view.load_url(&url) {
+                        match peek.page.load_url(&url, false) {
                             Ok(()) => {
                                 peek.tab.url = url.clone();
                                 peek.page.url = url;
@@ -5745,19 +5768,8 @@ impl App {
                 return;
             }
             Command::Presented => {
-                if self.ready && (!self.state.onboarding.completed || (self.primary.width > 0. && self.primary.height > 0.)) {
-                    if let Some(window) = &self.window {
-                        window.set_visible(true);
-                        if self.first_show && self.window_size.maximized {
-                            window.set_maximized(true);
-                        }
-                        self.first_show = false;
-                        if let Some(caption) = &self.caption {
-                            if let Err(e) = caption.refresh(window.scale_factor()) {
-                                self.error(e);
-                            }
-                        }
-                    }
+                if let Some(startup) = &mut self.startup {
+                    startup.presented = true;
                 }
                 return;
             }
@@ -6189,8 +6201,7 @@ impl App {
                 if let Some(page) = self.pages.get(&id).filter(|page| {
                     page.navigation.current.borrow().split('#').next() == Some(url.as_str())
                 }) {
-                    let was_sleeping = page.sleeping.get();
-                    page.wake();
+                    let was_sleeping = page.wake();
                     let target = id.clone();
                     let proxy = self.proxy.clone();
                     page.media.control(&page.view, action, &url, move |outcome| {
@@ -6377,6 +6388,12 @@ impl App {
                 // A tab closed through the generic path stops being "playing".
                 self.playing.retain(|id| self.state.tabs.iter().any(|tab| &tab.id == id));
                 if matches!(c, Command::UpdateSettings { .. }) {
+                    if self.live_settings.borrow().reduce_motion != self.state.settings.reduce_motion {
+                        for page in self.pages.values().chain(self.peek.iter().map(|p| &p.page))
+                            .chain(self.reader.iter().map(|reader| &reader.original)) {
+                            page.sync_back_swipe(self.state.settings.reduce_motion);
+                        }
+                    }
                     *self.live_settings.borrow_mut() = self.state.settings.clone();
                     if let Some(page) = self.reader.as_ref().and_then(|reader| self.pages.get(&reader.id)) {
                         let _ = page.view.evaluate_script(&crate::reader::animation_settings(&self.state.settings));
@@ -6608,6 +6625,7 @@ impl ApplicationHandler<Event> for App {
                 },
             )?);
             self.window = Some(window);
+            self.startup = Some(startup::FirstShow::new(Instant::now()));
             self.update_window_frame()?;
             Ok(())
         })();
@@ -6814,9 +6832,11 @@ impl ApplicationHandler<Event> for App {
             }
             Event::PermissionsChanged => {}, // Wake the event loop so about_to_wait reconciles once.
             Event::ExternalUrls(urls) => {
+                // A second launch also sends this event when there are no URLs.
+                self.show_main_window();
+                if let Some(window) = &self.window { window.set_minimized(false); window.focus_window(); }
                 self.external_urls.extend(urls.into_iter().take(32usize.saturating_sub(self.external_urls.len())));
                 self.open_external_urls(Some(event_loop));
-                if let Some(window) = &self.window { window.set_minimized(false); window.focus_window(); }
             }
             Event::ImportSources(sources) => {
                 self.import_sources = sources;
@@ -7173,8 +7193,7 @@ impl ApplicationHandler<Event> for App {
                 }
                 // A page that starts playing sound must not stay suspended.
                 if playing {
-                    if let Some(page) = self.pages.get(&id).filter(|page| page.sleeping.get()) {
-                        page.wake();
+                    if self.pages.get(&id).is_some_and(Page::wake) {
                         self.emit(json!({"type":"sleep","id":id,"asleep":false}));
                     }
                 }
@@ -7310,8 +7329,13 @@ impl ApplicationHandler<Event> for App {
                     }
                 }
             }
+            Event::HistoryChanged(id, hwnd) => {
+                if let Some(page) = self.page_with_handle(&id, hwnd) {
+                    page.sync_back_swipe(self.state.settings.reduce_motion);
+                }
+            }
             Event::Load(id, hwnd, phase) => {
-                if self.page_with_handle(&id, hwnd).is_none() { return; }
+                let Some(page) = self.page_with_handle(&id, hwnd) else { return; };
                 let (url, loading) = match phase {
                     PageLoad::Started => {
                         if self.page_screenshot.as_ref().is_some_and(|request| request.id == id && request.hwnd.0 as isize == hwnd) {
@@ -7330,7 +7354,10 @@ impl ApplicationHandler<Event> for App {
                         return;
                     }
                     PageLoad::Content(url) => (url, true),
-                    PageLoad::Finished(url) => (url, false),
+                    PageLoad::Finished(url) => {
+                        page.sync_back_swipe(self.state.settings.reduce_motion);
+                        (url, false)
+                    }
                 };
                 if loading {
                     if self.read_aloud.as_ref().is_some_and(|session| session.id == id) {
@@ -7432,6 +7459,11 @@ impl ApplicationHandler<Event> for App {
             }
             Event::Source(id, hwnd, url, new_document) => {
                 if !self.owns_webview(&id, hwnd) { return; }
+                if !new_document {
+                    if let Some(page) = self.page_with_handle(&id, hwnd) {
+                        page.renderer.same_document(&url);
+                    }
+                }
                 if self.codex_grant.as_ref().is_some_and(|grant| grant.tab == id && !grant.allows(&id, &url)) {
                     self.stop_codex_share();
                 }
@@ -7632,14 +7664,25 @@ impl ApplicationHandler<Event> for App {
             self.page_screenshot.take();
             self.toast("无法截取网页", None);
         }
+        // Layout is coalesced separately from Presented. Check both after
+        // draining events so either can arrive first.
+        if let Some(startup) = &self.startup {
+            let layout_ready = !self.state.onboarding.completed || (self.primary.width > 0. && self.primary.height > 0.);
+            if startup.should_show(now, self.ready, layout_ready) {
+                self.show_main_window();
+            }
+        }
         let next_tab_switcher = self.advance_tab_switcher(now);
         let next_workspace_hint = self.advance_workspace_hints(now);
         let next_read_aloud = self.advance_read_aloud(now);
+        let next_navigation = self.advance_navigation(now);
         self.advance_thumbnail_work(now);
         let due = self.next_download_poll.into_iter().chain(self.next_session_save)
+            .chain(self.startup.as_ref().map(|startup| startup.deadline))
             .chain(next_tab_switcher)
             .chain(next_workspace_hint)
             .chain(next_read_aloud)
+            .chain(next_navigation)
             .chain(next_screenshot_card)
             .chain(self.page_screenshot.as_ref().map(|request| request.deadline))
             .chain(self.extension_view.as_ref().and_then(|view| view.next_measure))
@@ -7653,7 +7696,7 @@ impl ApplicationHandler<Event> for App {
         event_loop.set_control_flow(due.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
     fn exiting(&mut self, _: &ActiveEventLoop) {
-        if !self.first_show {
+        if self.window.is_some() && self.startup.is_none() {
             self.remember_window_size();
             if let Err(error) = self.storage.save_window_size(self.window_size) {
                 eprintln!("Rove window size: {error}");
@@ -7691,12 +7734,10 @@ fn register_page_loading(
     let starting_renderer = renderer.clone();
     let core = view.webview();
     let hwnd = view.hwnd().0 as isize;
-    let pending = Rc::new(Cell::new(None));
+    let content_renderer = renderer.clone();
     let emit = move |phase| { let _ = proxy.send_event(Event::Load(id.clone(), hwnd, phase)); };
     let emit_start = emit.clone();
     let emit_content = emit.clone();
-    let started = pending.clone();
-    let content = pending.clone();
     let mut token = 0;
     unsafe {
         // Navigation starts before content arrives. Redirects reuse the same ID,
@@ -7706,10 +7747,13 @@ fn register_page_loading(
                 let mut canceled = BOOL::default();
                 args.Cancel(&mut canceled)?;
                 if !canceled.as_bool() {
-                    starting_renderer.starting();
                     let mut id = 0;
                     args.NavigationId(&mut id)?;
-                    if started.replace(Some(id)) != Some(id) {
+                    let mut uri = PWSTR::null();
+                    let mut redirected = BOOL::default();
+                    args.IsRedirected(&mut redirected)?;
+                    args.Uri(&mut uri)?;
+                    if starting_renderer.starting(id, &take_pwstr(uri), redirected.as_bool()) {
                         emit_start(PageLoad::Started);
                     }
                 }
@@ -7720,9 +7764,8 @@ fn register_page_loading(
             if let (Some(sender), Some(args)) = (sender, args) {
                 let mut id = 0;
                 args.NavigationId(&mut id)?;
-                if content.get() == Some(id) {
-                    let url = page_source(&sender)?;
-                    renderer.committed(&url);
+                let url = page_source(&sender).unwrap_or_default();
+                if content_renderer.committed(id, &url) {
                     emit_content(PageLoad::Content(url));
                 }
             }
@@ -7732,9 +7775,8 @@ fn register_page_loading(
             if let (Some(sender), Some(args)) = (sender, args) {
                 let mut id = 0;
                 args.NavigationId(&mut id)?;
-                if pending.get() == Some(id) {
-                    pending.set(None);
-                    emit(PageLoad::Finished(page_source(&sender)?));
+                if renderer.finished(id) {
+                    emit(PageLoad::Finished(page_source(&sender).unwrap_or_default()));
                 }
             }
             Ok(())
@@ -7757,6 +7799,13 @@ fn register_page_events(
     let fullscreen_id = id.clone();
     let hwnd = view.hwnd().0 as isize;
     let fullscreen_proxy = proxy.clone();
+    let history_id = id.clone();
+    let history_proxy = proxy.clone();
+    let history = webview2_com::HistoryChangedEventHandler::create(Box::new(move |_, _| {
+        let _ = history_proxy.send_event(Event::HistoryChanged(history_id.clone(), hwnd));
+        Ok(())
+    }));
+    unsafe { view.webview().add_HistoryChanged(&history, &mut token)?; }
     let title_id = id.clone();
     let title_proxy = proxy.clone();
     let title = webview2_com::DocumentTitleChangedEventHandler::create(Box::new(move |sender, _| {

@@ -11,11 +11,21 @@ let recovered = false;
 let peekRecovered = false;
 let recoveredHttp = false;
 const emptyErrors = new Map([['/empty-404', 404], ['/empty-500', 500]]);
-const requests = new Set();
+const timeout = 1600;
+const requests = new Map();
+const count = path => requests.get(path)?.length || 0;
 const server = createServer((req, res) => {
-  requests.add(req.url);
+  if (!requests.has(req.url)) requests.set(req.url, []);
+  requests.get(req.url).push(req.method);
   if (req.url.startsWith('/failure') && !(req.url === '/failure-peek' ? peekRecovered : recovered)) { req.socket.destroy(); return; }
-  if (req.url === '/slow') return;
+  if (['/slow', '/post'].includes(req.url)) return;
+  if (req.url.startsWith('/stall-') && count(req.url) === 1) return;
+  if (req.url === '/unresponsive' && count(req.url) < 3) return;
+  if (req.url === '/stream') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.write('<!doctype html><title>Stream</title><h1>Partial page</h1><input>');
+    return;
+  }
   const emptyStatus = emptyErrors.get(req.url);
   if (emptyStatus && !recoveredHttp) {
     res.writeHead(emptyStatus, { 'Content-Length': 0, 'Cache-Control': 'no-store' });
@@ -61,7 +71,7 @@ async function errorAt(url, page = web) {
 }
 try {
   child = spawn(resolve(process.env.ERA_SMOKE_EXE || 'native/target/debug/rove.exe'), [], {
-    env: { ...process.env, ERA_DATA_DIR: profile, ERA_DEBUG_PORT: String(port) }, windowsHide: true, stdio: 'pipe',
+    env: { ...process.env, ERA_DATA_DIR: profile, ERA_DEBUG_PORT: String(port), ERA_NAVIGATION_TIMEOUT_MS: String(timeout) }, windowsHide: true, stdio: 'pipe',
   });
   child.stderr.on('data', chunk => process.stderr.write(chunk));
   uiBrowser = await waitFor(() => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 'UI debugger');
@@ -70,9 +80,11 @@ try {
   await send({ type: 'settingsUpdate', settings: { ...await ui.evaluate(() => window.__ERA_INITIAL_STATE__.settings), askBeforeQuit: false } });
   await ui.evaluate(() => {
     window.__lastState = window.__ERA_INITIAL_STATE__;
+    window.slowMessages = [];
     const receive = window.__ERA_RECEIVE__;
     window.__ERA_RECEIVE__ = event => {
       if (event.state) window.__lastState = event.state;
+      if (event.type === 'toast' && event.message.includes('网站响应时间过长')) window.slowMessages.push(event.message);
       receive?.(event);
     };
   });
@@ -159,6 +171,70 @@ try {
   assert.equal(await web.locator('#retry').count(), 0);
   checks.push('被后续导航取消的请求不会覆盖新网页');
 
+  const loaded = path => waitFor(() => ui.evaluate(url => {
+    const tab = window.__lastState.tabs.find(t => t.id === window.__lastState.activeTab);
+    return tab.url === url && !tab.loading && tab.title === 'Fixture ' + new URL(url).pathname;
+  }, base + path), 'finished ' + path);
+  await send({ type: 'navigate', url: base + '/stall-manual#section' });
+  await waitFor(() => count('/stall-manual') === 1, 'stalled page');
+  await send({ type: 'reload' });
+  await loaded('/stall-manual#section');
+  assert.equal(count('/second'), 1, 'reload must not request the old document');
+  assert.equal(web.url(), base + '/stall-manual#section');
+  checks.push('首个响应到达前刷新会重试目标网址并保留锚点');
+
+  await send({ type: 'navigate', url: base + '/stall-auto' });
+  await loaded('/stall-auto');
+  assert.equal(count('/stall-auto'), 2);
+  assert.equal(count('/slow'), 1);
+  checks.push('首个请求无响应时自动恢复，旧请求不会抢回焦点');
+
+  await send({ type: 'navigate', url: base + '/stall-auto#anchor' });
+  await web.waitForURL(base + '/stall-auto#anchor');
+  await web.evaluate(() => { window.sameDocument = true; });
+  await ui.waitForTimeout(2 * timeout + 300);
+  assert.equal(await web.evaluate(() => window.sameDocument), true);
+  assert.equal(await ui.evaluate(() => window.slowMessages.length), 0);
+  checks.push('同一网页内的锚点跳转不会触发超时重试或提示');
+
+  await send({ type: 'navigate', url: base + '/unresponsive' });
+  await waitFor(() => ui.evaluate(() => window.slowMessages.length === 1), 'slow page hint');
+  await ui.waitForTimeout(timeout + 300);
+  assert.equal(count('/unresponsive'), 2, 'only one automatic retry');
+  await send({ type: 'reload' });
+  await loaded('/unresponsive');
+  checks.push('持续无响应只自动重试一次，提示后仍可手动刷新');
+
+  await send({ type: 'navigate', url: base + '/stream' });
+  await web.locator('input').fill('keep');
+  await ui.waitForTimeout(timeout + 300);
+  assert.equal(count('/stream'), 1);
+  assert.equal(await web.locator('input').inputValue(), 'keep');
+  await web.evaluate(() => {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = '/post';
+    document.body.append(form);
+    form.submit();
+  });
+  await waitFor(() => count('/post') === 1, 'pending POST');
+  await ui.waitForTimeout(timeout + 300);
+  assert.deepEqual(requests.get('/post'), ['POST']);
+  checks.push('已显示正文的慢网页保留输入，未完成的 POST 不会被重发');
+
+  await send({ type: 'navigate', url: base + '/stall-hidden' });
+  await waitFor(() => count('/stall-hidden') === 1, 'stalled background page');
+  await send({ type: 'new', url: base + '/stall-new' });
+  await waitFor(() => count('/stall-new') === 1, 'stalled new tab');
+  await send({ type: 'reload' });
+  await loaded('/stall-new');
+  await ui.waitForTimeout(timeout + 300);
+  assert.equal(count('/stall-hidden'), 1, 'no hidden retries');
+  await send({ type: 'close' });
+  await loaded('/stall-hidden');
+  assert.equal(count('/stall-hidden'), 2);
+  checks.push('新标签刷新不会退回空白页，后台标签回到前台才自动恢复');
+
   recovered = false;
   const previous = web;
   const initialFailure = base + '/failure-initial';
@@ -180,8 +256,8 @@ try {
   console.log(JSON.stringify({ passed: true, profile, checks }, null, 2));
   await writeFile(join(output, 'result.json'), JSON.stringify({ passed: true, profile, checks }, null, 2));
 } catch (error) {
-  await web?.screenshot({ path: join(output, 'failure-web.png') }).catch(() => {});
-  const details = await web?.evaluate(() => ({ url: location.href, html: document.documentElement.outerHTML.slice(0, 3000) })).catch(() => null);
+  await web?.screenshot({ path: join(output, 'failure-web.png'), timeout: 2000 }).catch(() => {});
+  const details = { url: web?.url(), requests: Object.fromEntries(requests) };
   console.error(JSON.stringify({ error: String(error), details, checks }, null, 2));
   throw error;
 } finally {

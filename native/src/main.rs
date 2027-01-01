@@ -9,6 +9,7 @@ mod agent_input;
 mod agent_page;
 #[cfg(windows)]
 mod agent_tabs;
+mod back_swipe;
 mod bookmarks;
 mod external_uri;
 #[cfg(windows)]

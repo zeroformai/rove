@@ -31,8 +31,8 @@ async function launch() {
   ui = await waitFor(() => browser.contexts().flatMap((c) => c.pages()).find((p) => p.url() === "https://era.ui/index.html"), "trusted UI");
   await ui.locator(".onboarding, .sidebar").first().waitFor();
   await waitFor(async () => {
-    const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${child.pid}).MainWindowHandle.ToInt64()`], { windowsHide: true });
-    return Number(stdout.trim()) > 0;
+    const { stdout } = await execFileAsync("powershell.exe", ["-NoProfile", "-Command", `(Get-Process -Id ${child.pid}).MainWindowTitle`], { windowsHide: true });
+    return stdout.trim() === "Rove";
   }, "native window visible after first paint");
   await ui.evaluate(() => {
     window.__onboardingTest = { state: window.__ERA_INITIAL_STATE__ };

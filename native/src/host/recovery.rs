@@ -22,6 +22,18 @@ use windows::core::{w, PWSTR};
 
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 const RELOAD_MESSAGE: &str = "网页进程意外退出，请重新加载。";
+const SLOW_MESSAGE: &str = "网站响应时间过长，可点击刷新重试。";
+
+fn navigation_timeout() -> Duration {
+    #[cfg(debug_assertions)]
+    if let Some(ms) = std::env::var("ERA_NAVIGATION_TIMEOUT_MS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+    {
+        return Duration::from_millis(ms.into());
+    }
+    Duration::from_secs(30)
+}
 
 #[derive(Default)]
 struct Retry(Cell<Option<Instant>>);
@@ -50,9 +62,19 @@ enum DocumentRequest {
     Get(String),
 }
 
+// Only a URL explicitly opened by Rove is known to be a plain GET, even
+// when the engine stalls before dispatching WebResourceRequested.
+struct Opening {
+    url: String,
+    deadline: Option<Instant>,
+    retried: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Renderer {
     retry: Retry,
+    navigation: Cell<Option<u64>>,
+    opening: RefCell<Option<Opening>>,
     pending: Cell<DocumentRequest>,
     can_reload: Cell<bool>,
 }
@@ -81,24 +103,124 @@ impl Renderer {
         }
     }
 
-    pub(super) fn starting(&self) {
+    pub(super) fn loading(&self) -> bool {
+        self.navigation.get().is_some() || self.opening.borrow().is_some()
+    }
+
+    pub(super) fn same_document(&self, url: &str) {
+        // A fragment change only fires SourceChanged, without a navigation ID.
+        if self.navigation.get().is_none()
+            && self.opening.borrow().as_ref().is_some_and(|o| o.url == url)
+        {
+            self.opening.take();
+        }
+    }
+
+    pub(super) fn starting(&self, id: u64, url: &str, redirected: bool) -> bool {
+        let previous = self.navigation.replace(Some(id));
+        // A redirect or another navigation (even to the same URL) can change
+        // the method, headers or history entry. Never replay it as a plain GET.
+        if previous.is_some()
+            || redirected
+            || self.opening.borrow().as_ref().is_some_and(|o| o.url != url)
+        {
+            self.opening.take();
+        }
         self.pending.set(DocumentRequest::Started);
         self.can_reload.set(false);
+        previous != Some(id)
     }
 
     fn requested(&self, get_url: impl FnOnce() -> Option<String>) {
         // The document filter can include iframes. A second request before
         // ContentLoading makes attribution ambiguous. Ignore later subframes.
-        if matches!(self.pending.take(), DocumentRequest::Started) {
+        let pending = self.pending.take();
+        if matches!(pending, DocumentRequest::Started) {
             if let Some(url) = get_url() {
+                if self
+                    .opening
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|o| o.url.split('#').next() != url.split('#').next())
+                {
+                    self.opening.take();
+                }
                 self.pending.set(DocumentRequest::Get(url));
+                return;
             }
+        }
+        if !matches!(pending, DocumentRequest::Unknown) {
+            self.opening.take();
         }
     }
 
-    pub(super) fn committed(&self, url: &str) {
+    pub(super) fn committed(&self, id: u64, url: &str) -> bool {
+        if self.navigation.get() != Some(id) {
+            return false;
+        }
+        self.opening.take();
         self.can_reload.set(matches!(self.pending.take(),
             DocumentRequest::Get(get) if get.split('#').next() == url.split('#').next()));
+        true
+    }
+
+    pub(super) fn finished(&self, id: u64) -> bool {
+        if self.navigation.get() != Some(id) {
+            return false;
+        }
+        self.navigation.set(None);
+        self.pending.take();
+        self.opening.take();
+        true
+    }
+}
+
+impl super::Page {
+    pub(super) fn load_url(&self, url: &str, retried: bool) -> wry::Result<()> {
+        let state = &self.renderer;
+        // Navigate cancels the previous request. Its completion may arrive
+        // before NavigationStarting for the replacement and report about:blank.
+        let previous = state.navigation.take();
+        // WebView2 can coalesce Navigate with an in-flight request for the
+        // same URL. Stop it first, after invalidating its completion ID.
+        let replacing = state
+            .opening
+            .borrow()
+            .as_ref()
+            .is_some_and(|o| o.url == url);
+        if replacing {
+            let _ = unsafe { self.view.webview().Stop() };
+        }
+        let old = state
+            .opening
+            .replace(crate::model::is_web(url).then(|| Opening {
+                url: url.to_owned(),
+                deadline: Some(Instant::now() + navigation_timeout()),
+                retried,
+            }));
+        if let Err(error) = self.view.load_url(url) {
+            if !replacing {
+                state.navigation.set(previous);
+            }
+            state.opening.replace(old);
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub(super) fn reload(&self) -> wry::Result<()> {
+        // WebView2 Reload targets the last committed document, which might
+        // still be the previous site, a form submission, or about:blank.
+        let target = self
+            .renderer
+            .opening
+            .borrow()
+            .as_ref()
+            .map(|o| o.url.clone());
+        match target {
+            Some(url) => self.load_url(&url, false),
+            None => self.view.reload(),
+        }
     }
 }
 
@@ -188,6 +310,48 @@ impl Recovery {
 }
 
 impl App {
+    pub(super) fn advance_navigation(&self, now: Instant) -> Option<Instant> {
+        if self.quit_pending || self.web_recovery.pending.browser_exited.get() {
+            return None;
+        }
+        let active = self.pages.get(&self.state.active_tab);
+        let second = self
+            .presented_split
+            .as_ref()
+            .and_then(|(_, id)| self.pages.get(id));
+        let peek = self
+            .peek
+            .as_ref()
+            .filter(|p| p.phase != super::PeekPhase::Closing);
+        active
+            .into_iter()
+            .chain(second)
+            .filter(|page| page.visible.get())
+            .chain(peek.map(|p| &p.page))
+            .filter_map(|page| {
+                let url = {
+                    let mut opening = page.renderer.opening.borrow_mut();
+                    let request = opening.as_mut()?;
+                    let due = request.deadline?;
+                    if now < due {
+                        return Some(due);
+                    }
+                    request.deadline = None;
+                    (!request.retried).then(|| request.url.clone())
+                };
+                // Leave a genuinely slow response alive after the one retry.
+                if let Some(url) = url {
+                    match page.load_url(&url, true) {
+                        Ok(()) => return page.renderer.opening.borrow().as_ref()?.deadline,
+                        Err(error) => eprintln!("Rove navigation retry: {error}"),
+                    }
+                }
+                self.toast(SLOW_MESSAGE, None);
+                None
+            })
+            .min()
+    }
+
     fn remove_failed_preview(&mut self, id: &str) {
         self.preview_captures.cancel(id);
         self.preview_renders.remove(id);
@@ -387,11 +551,18 @@ impl App {
             self.page_closed(&id);
             return;
         }
+        // The dead renderer can no longer complete its navigation. The crash
+        // retry budget takes precedence over the stalled-request timer.
+        page.renderer.navigation.take();
+        page.renderer.pending.take();
+        if let Some(opening) = page.renderer.opening.borrow_mut().as_mut() {
+            opening.deadline = None;
+        }
         if page.renderer.retry.allow(Instant::now()) {
             let result = if page.renderer.can_reload.get() {
                 page.view.reload()
             } else {
-                page.view.load_url(&page.url)
+                page.load_url(&page.url, true)
             };
             match result {
                 Ok(()) => return,
@@ -455,35 +626,88 @@ mod tests {
     fn reload_requires_an_unambiguous_get_for_the_current_document() {
         let renderer = Renderer::default();
         let url = "https://example.test/entry";
-        renderer.starting();
+        renderer.starting(1, url, false);
         renderer.requested(|| Some(url.into()));
-        renderer.committed(&format!("{url}#section"));
+        renderer.committed(1, &format!("{url}#section"));
         renderer.requested(|| panic!("a later iframe should not be inspected"));
         assert!(renderer.can_reload.get());
 
-        renderer.starting();
+        renderer.starting(1, url, false);
         assert!(!renderer.can_reload.get());
         renderer.requested(|| None); // POST
         renderer.requested(|| Some(url.into()));
-        renderer.committed(url);
+        renderer.committed(1, url);
         assert!(!renderer.can_reload.get());
 
-        renderer.starting();
+        renderer.starting(1, url, false);
         renderer.requested(|| Some(url.into()));
         renderer.requested(|| None);
-        renderer.committed(url);
+        renderer.committed(1, url);
         assert!(!renderer.can_reload.get());
 
-        renderer.starting();
+        renderer.starting(1, url, false);
         renderer.requested(|| Some(url.into()));
-        renderer.starting(); // redirect
-        renderer.committed(url);
+        renderer.starting(1, url, true); // redirect
+        renderer.committed(1, url);
         assert!(!renderer.can_reload.get());
 
-        renderer.starting();
+        renderer.starting(1, url, false);
         renderer.requested(|| Some(url.into()));
-        renderer.committed("https://example.test/another");
+        renderer.committed(1, "https://example.test/another");
         assert!(!renderer.can_reload.get());
+    }
+
+    #[test]
+    fn late_events_cannot_disarm_the_current_request() {
+        let renderer = Renderer::default();
+        let url = "https://example.test/new#section";
+        renderer.opening.replace(Some(Opening {
+            url: url.into(),
+            deadline: Some(Instant::now()),
+            retried: false,
+        }));
+        assert!(renderer.loading());
+        assert!(renderer.starting(2, url, false));
+        renderer.requested(|| Some("https://example.test/new".into()));
+        assert!(!renderer.finished(1));
+        assert!(!renderer.committed(1, "about:blank"));
+        assert!(renderer.opening.borrow().is_some());
+        assert!(renderer.committed(2, url));
+        assert!(renderer.opening.borrow().is_none());
+        assert!(renderer.loading());
+        assert!(renderer.finished(2));
+        assert!(!renderer.loading());
+    }
+
+    #[test]
+    fn only_the_original_host_get_is_eligible_for_a_timeout_retry() {
+        let url = "https://example.test/page";
+        let started = || {
+            let renderer = Renderer::default();
+            renderer.opening.replace(Some(Opening {
+                url: url.into(),
+                deadline: Some(Instant::now()),
+                retried: false,
+            }));
+            renderer.starting(1, url, false);
+            renderer
+        };
+        let renderer = started();
+        renderer.requested(|| None); // POST or unknown method
+        assert!(renderer.opening.borrow().is_none());
+        let renderer = started();
+        renderer.requested(|| Some(url.into()));
+        renderer.requested(|| Some(url.into())); // ambiguous frame
+        assert!(renderer.opening.borrow().is_none());
+        let renderer = started();
+        assert!(!renderer.starting(1, url, true));
+        assert!(renderer.opening.borrow().is_none());
+        let renderer = started();
+        assert!(renderer.starting(2, url, false));
+        assert!(renderer.opening.borrow().is_none());
+        let renderer = started();
+        assert!(renderer.finished(1)); // cancelled without a document
+        assert!(!renderer.loading());
     }
 
     #[test]

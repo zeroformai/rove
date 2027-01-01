@@ -1,4 +1,5 @@
 export const english: Readonly<Record<string, string>> = {
+  "网站响应时间过长，可点击刷新重试。": "This site is taking too long to respond. Click Reload to try again.",
   "网页进程意外退出，请重新加载。": "The web process stopped unexpectedly. Reload the page to try again.",
   "请在当前用户独占且可写的目录中运行 Rove，自动更新不支持提权。": "Run Rove from a private, writable directory owned by your user. Updates do not elevate privileges.",
   "检查 GitHub 上的 Linux Canary 更新。": "Check GitHub for Linux Canary updates.",

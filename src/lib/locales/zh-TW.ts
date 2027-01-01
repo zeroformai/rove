@@ -1,4 +1,5 @@
 export const traditionalChinese: Readonly<Record<string, string>> = {
+  "网站响应时间过长，可点击刷新重试。": "網站回應時間過長，可點選重新載入再試一次。",
   "网页进程意外退出，请重新加载。": "網頁處理程序意外結束，請重新載入。",
   "请在当前用户独占且可写的目录中运行 Rove，自动更新不支持提权。": "請從目前使用者獨占且可寫入的目錄執行 Rove，自動更新不支援提升權限。",
   "检查 GitHub 上的 Linux Canary 更新。": "檢查 GitHub 上的 Linux Canary 更新。",

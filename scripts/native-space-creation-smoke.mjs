@@ -48,8 +48,8 @@ async function launch() {
   popup = await waitFor(() => ui.context().pages().find(p => p.url().endsWith('?popup')), 'popup renderer');
   await popup.locator('.popup-page-area').waitFor({ state: 'attached' });
   await waitFor(async () => {
-    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${app.pid}).MainWindowHandle.ToInt64()`], { windowsHide: true });
-    return Number(stdout.trim()) > 0;
+    const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-Command', `(Get-Process -Id ${app.pid}).MainWindowTitle`], { windowsHide: true });
+    return stdout.trim() === 'Rove';
   }, 'native window presented');
   await ui.evaluate(() => {
     window.__spaceCreationState = window.__ERA_INITIAL_STATE__;

@@ -1,8 +1,8 @@
 // Per-site zoom, mute, the playing-sound indicator and the two-finger
 // back/forward gesture opt-in, against real WebView2 pages. Two host names
 // (127.0.0.1 and localhost) serve the same fixture so per-site zoom is real.
-// The swipe gesture itself needs a precision touchpad and is not synthesized
-// here. Wheel checks use Windows mouse input; menu commands use the UI IPC.
+// Pixel wheel input exercises the custom back swipe. The native fallback
+// still needs a precision touchpad. Zoom checks use Windows mouse input.
 import { createLegacyNativeProfile } from './native-profile-fixture.mjs';
 import { chromium } from '@playwright/test';
 import { execFile, spawn } from 'node:child_process';
@@ -223,8 +223,88 @@ async function stop() {
   await new Promise((done) => setTimeout(done, 700));
 }
 
+async function checkBackSwipe(page) {
+  const edge = page.locator('html > div[aria-hidden="true"]');
+  const nextGesture = () => page.waitForTimeout(300); // Beyond the 250ms inertia guard.
+  await page.evaluate(() => {
+    window.wheels = 0;
+    addEventListener('wheel', () => window.wheels++, { passive: true });
+  });
+  const wheel = async (dx, dy = 0) => {
+    const before = await page.evaluate(() => window.wheels);
+    await page.mouse.wheel(dx, dy);
+    await page.waitForFunction(count => window.wheels > count, before, { timeout: 1500 });
+  };
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.mouse.move(100, 100);
+  await wheel(-60);
+  assert.equal(await edge.count(), 0, 'no feedback on the first page');
+  await page.evaluate(() => history.pushState(null, '', '#second'));
+  await nextGesture();
+  await wheel(-70);
+  const style = await edge.evaluate(node => {
+    const css = getComputedStyle(node);
+    return [css.backdropFilter, css.maskImage, css.pointerEvents, node.offsetWidth];
+  }, null, { timeout: 1500 });
+  assert.match(style[0], /blur/);
+  assert.match(style[1], /linear-gradient/);
+  assert.equal(style[2], 'none');
+  assert.ok(style[3] > 0 && style[3] <= 152);
+  assert.equal(await edge.locator('svg path[stroke-linecap="round"]').count(), 1);
+  await wheel(90);
+  await edge.waitFor({ state: 'detached', timeout: 1500 });
+  assert.equal(page.url(), siteA + '#second', 'reversing the swipe cancels navigation');
+  await nextGesture();
+  await wheel(0, 40);
+  assert.equal(await edge.count(), 0, 'vertical scrolling');
+  await nextGesture();
+  await page.keyboard.down('Control');
+  try { await wheel(-50); } finally { await page.keyboard.up('Control'); }
+  assert.equal(await edge.count(), 0, 'zoom gesture');
+  await page.evaluate(() => {
+    const strip = document.createElement('section');
+    strip.style.cssText = 'position:fixed;inset:0;overflow:auto';
+    strip.innerHTML = '<div style="width:200vw;height:100%"></div>';
+    strip.addEventListener('wheel', e => { window.stripWheel = e; }, { passive: true });
+    document.body.append(strip);
+    strip.scrollLeft = 300;
+  });
+  await nextGesture();
+  await wheel(-50);
+  assert.equal(await edge.count(), 0, 'horizontal scrolling');
+  assert.equal(await page.evaluate(() => window.stripWheel?.defaultPrevented), false, 'site receives the wheel uncancelled');
+  await page.evaluate(() => document.querySelector('section').remove());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await nextGesture();
+  await wheel(-50);
+  assert.equal(await edge.count(), 0, 'reduced motion');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  const { settings } = await lastState();
+  await send({ type: 'settingsUpdate', settings: { ...settings, reduceMotion: true } });
+  await waitFor(async () => (await lastState()).settings.reduceMotion, 'app reduced motion on');
+  await wheel(-60);
+  assert.equal(await edge.count(), 0, 'app reduced motion');
+  await send({ type: 'settingsUpdate', settings });
+  await waitFor(async () => !(await lastState()).settings.reduceMotion, 'app reduced motion off');
+  await nextGesture();
+  await wheel(-60);
+  await edge.waitFor({ state: 'attached', timeout: 1500 });
+  await edge.waitFor({ state: 'detached', timeout: 1500 });
+  assert.equal(page.url(), siteA + '#second', 'a short swipe stays on the current page');
+  await page.evaluate(() => history.pushState(null, '', '#third'));
+  await wheel(-80);
+  await wheel(-100);
+  await page.waitForURL(siteA + '#second', { timeout: 2000 });
+  await edge.waitFor({ state: 'detached', timeout: 1500 });
+  await page.emulateMedia({ reducedMotion: null });
+  await page.goBack();
+  await page.waitForURL(siteA);
+  checks.push('触控板返回箭头、左缘羽化模糊、取消与单步返回、历史边界、滚动和减少动态效果');
+}
+
 try {
   const first = await launch();
+  await checkBackSwipe(first);
   const baseWidth = await width(first);
   const activeId = await ui.getByRole('tab', { selected: true }).getAttribute('data-tab-id');
   assert.ok(activeId, 'active tab id');
@@ -560,7 +640,7 @@ try {
     passed: true,
     profile,
     checks,
-    manual: ['双指滑动前进后退由 WebView2 SetIsSwipeNavigationEnabled 处理，需要真实精密触控板验证'],
+    manual: ['实体精密触控板的惯性与松手手感，以及 WebView2 原生前进和回退路径'],
   };
   await writeFile(join(output, 'native-site-controls-smoke.json'), JSON.stringify(result, null, 2));
   console.log(JSON.stringify(result, null, 2));
