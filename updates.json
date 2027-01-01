@@ -1,6 +1,39 @@
 {
   "preview": [
     {
+      "tag_name": "v0.2.0-beta4",
+      "draft": false,
+      "prerelease": true,
+      "body": "# Rove 0.2.0-beta4\n\nRove 0.2.0 的第四个预发布版加入了水平标签页。新用户可以在欢迎引导中选择布局，已有用户可以在「设置 → 外观」中开启「水平标签页」。\n\n## 水平标签页\n\n- 水平布局会把标签页移到窗口顶部，隐藏侧边栏和资料库，为网页留出更多横向空间。切回垂直布局即可恢复资料库。\n- 顶部标签栏保留工作区、常用网站和标签分组。可以拖动标签调整顺序，标签过多时可用滚轮或两侧箭头浏览。\n- 水平标签页仍在测试中，选项旁标有 BETA。默认布局仍为垂直标签页。\n\n## 欢迎引导\n\n- 新增手写欢迎动画和完成设置后的过渡动画。选择空间外观后，可以对照示意图选择标签页布局。\n- 返回上一步或重启 Rove 后仍会保留选择。常用网站的提示会随布局变化。\n\n## 浏览体验\n\n- 工具提示现在可以显示在网页上方，同时保留网页焦点。支持快捷键的操作会在提示中显示对应按键。\n- 改进了窗口启动、网页加载停滞时的恢复和滑动返回手势，重新设计了 Windows 网页错误提示页。\n- MCP 连接状态现在会显示辅助程序版本。自动化操作会拒绝与隐藏的内嵌框架交互。\n\n## 下载与升级\n\nWindows 用户可以在「设置 → 关于 Rove」选择 Preview 渠道检查更新。升级前请保存正在编辑的内容并退出旧版。\n\n- Windows x64 安装版可运行 `Rove-0.2.0-beta4-windows-x64-setup.exe` 覆盖升级。安装包尚未签名。\n- Windows x64 便携版需安装 Microsoft Edge WebView2 Evergreen Runtime。解压 `Rove-0.2.0-beta4-windows-x64.zip` 后运行 `Rove.exe`。\n- Linux x64 便携版需 glibc 2.36 或更高版本、GTK 3 和 WebKitGTK 4.1。解压 `Rove-0.2.0-beta4-linux-x64.tar.gz` 后运行 `./rove`。Linux Beta 需手动更新。\n\nWindows 文件的 SHA-256 校验值见 `SHA256SUMS.txt`，Linux 包使用同名的 `.sha256` 文件校验。\r\n",
+      "assets": [
+        {
+          "name": "Rove-0.2.0-beta4-linux-x64.tar.gz",
+          "digest": "sha256:5d0fe29d7708a5b717ab6c70320542d45937106af59276b8676602f9abe3a34a",
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-linux-x64.tar.gz"
+        },
+        {
+          "name": "Rove-0.2.0-beta4-linux-x64.tar.gz.sha256",
+          "digest": "sha256:146479b7c0f32130595b9a858e84e6e475a6ffeac9efa129f9994b617196b3df",
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-linux-x64.tar.gz.sha256"
+        },
+        {
+          "name": "Rove-0.2.0-beta4-windows-x64-setup.exe",
+          "digest": "sha256:316d0ea6fe2ba425c6532cd5855179c4d284b2385b15d1831749a959a2a9765c",
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-windows-x64-setup.exe"
+        },
+        {
+          "name": "Rove-0.2.0-beta4-windows-x64.zip",
+          "digest": "sha256:1255be4fce9c60cb1f528343f1242d81daec65c041f95dcf7f3af449dce7545a",
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/Rove-0.2.0-beta4-windows-x64.zip"
+        },
+        {
+          "name": "SHA256SUMS.txt",
+          "digest": "sha256:868037dd5e85211ee76808f61ee5d4e636e84dd62db48500da9ebac0a6d414d9",
+          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.2.0-beta4/SHA256SUMS.txt"
+        }
+      ]
+    },
+    {
       "tag_name": "v0.2.0-beta3",
       "draft": false,
       "prerelease": true,
@@ -463,19 +496,6 @@
           "name": "Rove-0.1.0-beta4-windows-x64.zip",
           "digest": "sha256:ba10d42beb76e851c2e8966974154c1d6fc96d9dd556e7760bfd7b9c8174534d",
           "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.1.0-beta4/Rove-0.1.0-beta4-windows-x64.zip"
-        }
-      ]
-    },
-    {
-      "tag_name": "v0.1.0-beta3",
-      "draft": false,
-      "prerelease": true,
-      "body": "第三个 Windows 预览版，修复命令栏动效及弹窗入场闪白，并将所有应用内弹窗迁入独立透明层。\n\n## 更新\n\n- 命令栏恢复淡入和轻微缩放，直接覆盖实时网页；移除整页背景截图及解码等待，单页、分屏和 Peek 叠加时均保留底层网页。\n- 设置、全部标签页、右键菜单、固定网址编辑、标签悬停预览、Peek 外壳和错误提示统一使用独立透明 WebView。空区域透传鼠标，关闭弹窗恢复网页焦点。\n- 修复右键菜单的 Esc 关闭、悬停预览再次入场的透明度，以及 Peek 等待离场截图时的遮挡。\n- 导航按钮和地址入口移至完整顶栏。\n- 顶部常用网站最多 8 个，通过标签右键菜单或拖拽添加、网站右键编辑和移除；真实 PNG 图标随会话缓存，卸载、离线和重启后继续显示。\n- 修复 Windows 原生标题栏旧式按钮绘制覆盖的问题。\n\n## 运行\n\n下载 `Rove-0.1.0-beta3-windows-x64.zip`，解压后双击 `Rove.exe`。支持 Windows 10/11，需要 Microsoft Edge WebView2 Evergreen Runtime；无需安装 Node.js 或 Rust。沿用当前用户 LocalAppData 下的 EraBrowser 数据目录，保留已有标签和登录状态。\n\n## 验证\n\n前端 46 项单元测试、Rust 33 项测试、Clippy（`-D warnings`）及 Windows Release 构建通过。51 项界面用例分次通过；完整原生冒烟 35 项、弹窗专项 6 项、悬停预览专项 9 项、网站缓存专项 3 项通过。覆盖动画、鼠标区域、焦点、分屏/Peek 叠加和进程重启缓存。\n\nPeek 自身的离场缩放仍使用其临时网页截图；捕获超时会使用主题占位完成动画，来源网页持续显示。桌面逐帧和多屏混合 DPI 未完整覆盖。更多验证过程与已知限制见仓库 README 和 `docs/VALIDATION.md`。\n\n完整变更：https://github.com/haitang000/RoveBrowser/compare/v0.1.0-beta2...v0.1.0-beta3\n",
-      "assets": [
-        {
-          "name": "Rove-0.1.0-beta3-windows-x64.zip",
-          "digest": "sha256:e142cf5c5cf3b633c304d6bb2dca4e2772a3673218ca5afbcccaf4c8c635a625",
-          "browser_download_url": "https://github.com/haitang000/RoveBrowser/releases/download/v0.1.0-beta3/Rove-0.1.0-beta3-windows-x64.zip"
         }
       ]
     }
