@@ -100,7 +100,7 @@ try {
   await ui.getByRole("button", { name: "开始使用", exact: true }).click();
   await ui.locator(".sidebar").waitFor();
   assert.equal((await state()).onboarding.completed, true);
-  assert.equal(await ui.locator(".onboarding").count(), 0);
+  await ui.locator(".onboarding").waitFor({ state: "detached" });
   assert.equal(await ui.locator(".favorite-tile").count(), 2);
   await stop();
 

@@ -495,12 +495,12 @@ export const useBrowser = defineStore("browser", () => {
     openDefaultSettings = makeDefault && native && !(defaultBrowser.value?.http && defaultBrowser.value?.https);
     send({ type: "onboardingAdvance", step: "ready" });
   }
-  // Wait for the host to confirm completion before opening Windows Settings.
-  watch(() => state.value.onboarding?.completed, completed => {
-    if (!completed || !openDefaultSettings) return;
+  // Let the browser entrance finish before Windows Settings takes focus.
+  function onboardingDismissed() {
+    if (!state.value.onboarding?.completed || !openDefaultSettings) return;
     openDefaultSettings = false;
     send({ type: "systemSettings" });
-  });
+  }
   watch(error, message => {
     if (message && onboardingOpen.value) openDefaultSettings = false;
   });
@@ -1377,7 +1377,7 @@ export const useBrowser = defineStore("browser", () => {
     agentActiveTab,
     importSources, importBusy, importPhase, scanImports, runImport, importPasswords, defaultBrowser, extensions, extensionBackground,
     extensionMenuAnchor, extensionView, pinnedExtensions, placeExtensionMenu, toggleExtensionMenu,
-    onboardingOpen, openOnboarding, finishOnboarding,
+    onboardingOpen, openOnboarding, finishOnboarding, onboardingDismissed,
     native,
     linux,
     nativePopup,

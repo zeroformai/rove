@@ -1,5 +1,6 @@
 import { chooseBrowserMenuItem } from "./browser-menu";
 import { expect, test } from "@playwright/test";
+import { ONBOARDING_PREVIEW_KEY } from "../../src/lib/onboarding";
 
 async function expectTitleIcon(page: import("@playwright/test").Page, name: string) {
   const heading = page.getByRole("heading", { level: 1 });
@@ -154,6 +155,27 @@ test("completion reveals unique benefits in sequence and keeps the default choic
   }));
   expect(delays.every((delay, i) => delay > (delays[i - 1] ?? 0))).toBe(true);
   await expect(complete.getByRole("button", { name: "开始使用" })).toHaveCSS("opacity", "1");
+  // Seek through a full cycle and into the next without waiting on wall-clock timers.
+  const offsets = await title.locator("path").evaluate(path => {
+    const [animation] = path.getAnimations();
+    const { delay } = animation.effect!.getTiming();
+    animation.pause();
+    return [0, 270, 600, 1700, 2000, 2300, 2670, 3000].map(ms => {
+      animation.currentTime = delay + ms;
+      return parseFloat(getComputedStyle(path).strokeDashoffset);
+    });
+  });
+  const [start, drawing, full, held, retracting, hidden, redrawing, restored] = offsets;
+  expect([full, held, restored]).toEqual([0, 0, 0]);
+  expect(start).toBeGreaterThanOrEqual(1);
+  expect(hidden).toBeLessThanOrEqual(-1);
+  // Negative offsets erase the left end first, leaving the upper-right tip visible.
+  expect(retracting).toBeLessThan(0);
+  expect(retracting).toBeGreaterThan(-1);
+  for (const offset of [drawing, redrawing]) {
+    expect(offset).toBeGreaterThan(0);
+    expect(offset).toBeLessThan(1);
+  }
   await page.screenshot({ path: "test-results/onboarding-complete.png" });
   await page.keyboard.press("Escape");
   await expect(preference).toBeChecked();
@@ -161,6 +183,101 @@ test("completion reveals unique benefits in sequence and keeps the default choic
   await expect(title).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator(".sidebar")).toBeVisible();
+});
+
+test("the welcome surface shrinks as the browser enters, then releases native layout and settings", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.__ERA_NATIVE__ = true;
+    w.__ERA_INITIAL_STATE__ = {
+      spaces: [{ id: "personal", name: "Personal", color: "sky" }], activeSpace: "personal", activeTab: "start",
+      tabs: [{ id: "start", spaceId: "personal", title: "New Tab", url: "era://newtab", pinned: false }],
+      favorites: [], pins: [], theme: "light", sidebarCollapsed: false, borderless: true, closed: [],
+      onboarding: { step: "ready", completed: false }, settings: { sidebarRight: true },
+    };
+    w.__handoff = [];
+    w.ipc = { postMessage(text: string) {
+      const { type } = JSON.parse(text);
+      if (type === "onboardingAdvance") {
+        const state = structuredClone(w.__ERA_INITIAL_STATE__);
+        state.onboarding.completed = true;
+        queueMicrotask(() => w.__ERA_RECEIVE__({ type: "state", state }));
+      }
+      if (type === "layout" || type === "systemSettings") w.__handoff.push(type);
+    } };
+  });
+  await page.goto("/");
+  await page.getByRole("radio", { name: "设为默认", exact: true }).check();
+  await page.getByRole("button", { name: "继续" }).click();
+  const finish = page.getByRole("button", { name: "开始使用", exact: true });
+  await expect(finish).toHaveCSS("opacity", "1");
+  const motion = await finish.evaluate(async button => {
+    (button as HTMLButtonElement).click();
+    await new Promise(requestAnimationFrame);
+    const effects = (selector: string) => document.querySelector(selector)!.getAnimations()
+      .map(animation => animation.effect as KeyframeEffect);
+    const frames = (selector: string) => effects(selector).flatMap(effect => effect.getKeyframes());
+    const delay = (el: Element) => el.getAnimations().find(a =>
+      (a.effect as KeyframeEffect).getKeyframes().some(frame => frame.scale))?.effect?.getTiming().delay;
+    return {
+      inert: document.querySelector<HTMLElement>(".onboarding-stage")?.inert,
+      shrinking: frames(".onboarding").some(frame => String(frame.transform).includes("scale(")),
+      slide: frames(".sidebar").find(frame => frame.translate)?.translate,
+      fade: frames(".browser-toolbar").map(frame => Number(frame.opacity)),
+      delays: [...document.querySelectorAll(".browser-navigation button, .address-bar")].map(delay),
+      commands: [...(window as any).__handoff],
+    };
+  });
+  expect(motion.inert && motion.shrinking).toBe(true);
+  expect(motion.slide).toMatch(/^100%/);
+  expect(motion.fade).toEqual([0, 1]);
+  expect(motion.delays.length).toBeGreaterThan(1);
+  expect(motion.delays.every((delay, i) => delay! > (motion.delays[i - 1] ?? 0))).toBe(true);
+  expect(motion.commands).toEqual([]);
+  await expect(page.locator(".onboarding-stage")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__handoff)).toContain("systemSettings");
+  const commands: string[] = await page.evaluate(() => (window as any).__handoff);
+  expect(commands[0]).toBe("layout");
+  expect(commands.filter(type => type === "systemSettings")).toHaveLength(1);
+  await expect(page.locator(".sidebar")).toHaveCSS("translate", "none");
+});
+
+test("sidebar and home items spring in, resizing settles the browser without expanding a collapsed sidebar", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/?onboarding");
+  await page.getByRole("button", { name: "开始设置" }).click();
+  await expect(page.getByRole("button", { name: "跳过", exact: true })).toBeVisible();
+  const state = await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), ONBOARDING_PREVIEW_KEY);
+  state.onboarding.step = "ready";
+  state.favorites = [{ id: "github", title: "GitHub", url: "https://github.com" }];
+  for (const collapsed of [false, true]) {
+    state.sidebarCollapsed = collapsed;
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [ONBOARDING_PREVIEW_KEY, JSON.stringify(state)]);
+    await page.reload();
+    await page.getByRole("button", { name: "继续", exact: true }).click();
+    const finish = page.getByRole("button", { name: "开始使用", exact: true });
+    await expect(finish).toHaveCSS("opacity", "1");
+    const entry = await finish.evaluate(async button => {
+      (button as HTMLButtonElement).click();
+      await new Promise(requestAnimationFrame);
+      const animations = (selector: string) => document.querySelector(selector)!.getAnimations();
+      const slide = animations(".sidebar").flatMap(a => (a.effect as KeyframeEffect).getKeyframes()).find(k => k.translate);
+      const springs = [...document.querySelectorAll(".favorite-tile, .nt-home .nt-widget")].filter(el =>
+        el.getAnimations().some(a => (a.effect as KeyframeEffect).getKeyframes().some(k => k.scale)));
+      return { from: slide?.translate, tiles: springs.filter(el => el.matches(".favorite-tile")).length,
+        widgets: springs.filter(el => el.matches(".nt-widget")).length };
+    });
+    if (collapsed) expect(entry.from).toBeUndefined();
+    else expect(entry.from).toMatch(/^-100%/);
+    expect(entry.tiles).toBe(collapsed ? 0 : 1);
+    expect(entry.widgets).toBeGreaterThan(0);
+    await page.setViewportSize({ width: collapsed ? 1100 : 1200, height: 800 });
+    await expect(page.locator(".onboarding-stage")).toHaveCount(0);
+    await expect(page.locator(".sidebar-track")).toHaveJSProperty("inert", collapsed);
+    await expect(page.locator(".browser-toolbar")).toHaveCSS("opacity", "1");
+    await expect(page.locator(".address-bar")).toHaveCSS("scale", "none");
+  }
 });
 
 test("space editor and search choices persist through reload and completion", async ({ page }) => {
@@ -276,6 +393,8 @@ test("skip discards uncommitted picks and small windows keep actions reachable",
   expect(await page.locator(".onboarding-complete").evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.screenshot({ path: "test-results/onboarding-complete-small.png" });
   await finish.click();
+  expect(await page.locator(".onboarding-stage").count()).toBe(0);
+  expect(await page.locator(".sidebar").evaluate(el => el.getAnimations().length)).toBe(0);
   await expect(page.locator(".sidebar")).toBeVisible();
   await expect(page.locator(".favorites .favorite-tile")).toHaveCount(0);
 });

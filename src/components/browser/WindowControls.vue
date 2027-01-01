@@ -21,7 +21,7 @@ function captureBounds() {
   const group = buttons.value;
   if (group) previous = { bounds: group.getBoundingClientRect(), ...presentation(group) };
 }
-defineExpose({ captureBounds });
+defineExpose({ captureBounds, report });
 
 function stopMovement() {
   cancelAnimationFrame(frameId);

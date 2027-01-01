@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowReactive, watch } from "vue";
 import { useBrowser } from "../../stores/browser";
 import { faviconPalette, sameOrigin } from "../../lib/favicon";
+import { host } from "../../lib/address";
+import { siteLogos } from "../../lib/site-logos";
 import { useTabDrag } from "../../lib/tab-drag";
 import { MAX_FAVORITES } from "../../lib/favorites";
 import type { Favorite } from "../../lib/types";
@@ -24,7 +26,8 @@ const tiles = computed(() => {
 const live = (f: Favorite) => b.liveBookmarks.get(f.id);
 const favicon = (f: Favorite) => {
   const tab = live(f);
-  return f.favicon || (tab && sameOrigin(tab.url, f.url) ? tab.favicon : undefined);
+  // Newly selected sites should enter with their logo before a tab has loaded.
+  return f.favicon || (tab && sameOrigin(tab.url, f.url) ? tab.favicon : undefined) || siteLogos.get(host(f.url));
 };
 const partner = (f: Favorite) => f.splitWith ? b.favoriteById.get(f.splitWith) : undefined;
 const chosen = (f: Favorite) => !!b.active?.bookmarkId && (b.active.bookmarkId === f.id || b.active.bookmarkId === f.splitWith);

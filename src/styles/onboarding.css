@@ -1,6 +1,16 @@
 /* Rove welcome surfaces. Space editor controls keep their shared implementation. */
 [data-onboarding="true"] .titlebar-actions { grid-column: 3; }
 [data-onboarding="true"] .browser-shell { isolation: isolate; }
+.onboarding-stage { display: contents; }
+.onboarding-stage[inert] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: clip;
+  pointer-events: none;
+}
+.onboarding-stage[inert] .onboarding { top: var(--titlebar-block); }
 /* The shell supplies the live space color or two-stop gradient underneath. */
 .onboarding-flow {
   position: absolute;
@@ -246,7 +256,10 @@
 .onboarding-finish svg { width: 1.2em; }
 .onboarding-finish:hover:enabled { background: color-mix(in srgb, var(--finish-ink) 88%, var(--finish-chip)); }
 .onboarding-finish:active:enabled { background: color-mix(in srgb, var(--finish-ink) 78%, var(--finish-chip)); }
-.onboarding-complete.reveal h1 path { stroke-dasharray: 1; animation: onboarding-check 320ms ease-out 110ms backwards; }
+.onboarding-complete.reveal h1 path {
+  stroke-dasharray: 1 1.2;
+  animation: onboarding-check 2.4s ease-in-out 110ms infinite backwards;
+}
 .onboarding-complete.reveal h2 { animation: onboarding-rise 300ms var(--ease-out) 140ms backwards; }
 .onboarding-complete.reveal :is(li, .onboarding-finish) {
   animation: onboarding-rise 350ms var(--ease-out) calc(210ms + var(--order) * 65ms) backwards;
@@ -254,7 +267,11 @@
 .onboarding-finish:focus-visible { opacity: 1 !important; transform: none !important; }
 .onboarding-complete.reveal .onboarding-finish svg { transition: transform 200ms var(--ease-out); }
 .onboarding-complete.reveal .onboarding-finish:hover svg { transform: translateX(.13em); }
-@keyframes onboarding-check { from { stroke-dashoffset: 1; } }
+@keyframes onboarding-check {
+  0% { stroke-dashoffset: 1.01; }
+  22.5%, 73% { stroke-dashoffset: 0; }
+  92.5%, 100% { stroke-dashoffset: -1.01; }
+}
 @keyframes onboarding-rise {
   from { opacity: 0; transform: translateY(12px); pointer-events: none; }
   to { opacity: 1; transform: translateY(0); pointer-events: auto; }

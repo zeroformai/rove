@@ -24,7 +24,7 @@ import { pageDirection, type PageDirection } from "../../lib/page-motion";
 import { clampSplitRatio, splitRatio } from "../../lib/split-layout";
 const SettingsPage = defineAsyncComponent(() => import("./SettingsPage.vue"));
 const HistoryPage = defineAsyncComponent(() => import("./HistoryPage.vue"));
-const props = defineProps<{ sidebarRight: boolean; switchingSide: boolean }>();
+const props = defineProps<{ sidebarRight: boolean; switchingSide: boolean; deferLayout: boolean }>();
 const emit = defineEmits<{ sidebarClosed: [] }>();
 const b = useBrowser(),
   primary = ref<HTMLElement>(),
@@ -183,6 +183,8 @@ function positionCommand() {
 }
 watch([() => b.commandOpen, () => b.commandMode, () => b.commandTabId], positionCommand, { flush: "sync" });
 function layout() {
+  // A native webview would otherwise cover the shrinking welcome page.
+  if (props.deferLayout) return;
   // Native sidebar capture owns the HWNDs and renderer viewports. Feedback
   // changes only the shell; sending its intermediate bounds back creates a loop.
   if (resizing.value || b.sidebarResize?.resizing) return;
@@ -262,6 +264,7 @@ watch([() => b.state.sidebarCollapsed, () => props.switchingSide, () => props.si
 }, { flush: "post" });
 watch(
   [
+    () => props.deferLayout,
     () => b.active?.id,
     () => b.active?.splitWith,
     () => b.pinnedExtensions.length,

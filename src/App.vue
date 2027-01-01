@@ -28,6 +28,7 @@ import DownloadsPanel from "./components/browser/DownloadsPanel.vue";
 import BrowserMenu from "./components/browser/BrowserMenu.vue";
 import { shareSnapshot } from "./lib/state-snapshot";
 import { useChromeTransition } from "./lib/chrome-transition";
+import { useOnboardingExit } from "./lib/onboarding-exit";
 const OnboardingPage = defineAsyncComponent(() => import("./components/browser/OnboardingPage.vue"));
 const b = useBrowser();
 // Keep the mounted sidebar on its current edge until the track has closed.
@@ -115,6 +116,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const systemMotionReduced = ref(reducedMotion.matches);
 const reduceMotion = computed(() => b.settings.reduceMotion || systemMotionReduced.value);
 const windowControls = ref<InstanceType<typeof WindowControls>>();
+const leavingOnboarding = useOnboardingExit(shell, reduceMotion, () => windowControls.value?.report());
 // The shell classes change the button position before the child updates.
 watch([split, () => b.state.sidebarCollapsed], ([now], [before]) => {
   if (now || before) windowControls.value?.captureBounds();
@@ -282,8 +284,10 @@ onBeforeUnmount(() => {
     <WindowControls v-if="b.onboardingOpen" :split="false" reduce-motion />
     <span class="read-aloud-status" aria-live="polite" aria-atomic="true">{{ b.readAloud?.phase === 'loading' ? b.t('正在准备朗读')
       : b.readAloud?.phase === 'speaking' ? b.t('正在朗读') : b.readAloud?.phase === 'paused' ? b.t('朗读已暂停') : '' }}</span>
-    <OnboardingPage v-if="b.onboardingOpen" />
-    <template v-else>
+    <div v-if="b.onboardingOpen || leavingOnboarding" class="onboarding-stage" :inert="leavingOnboarding">
+      <OnboardingPage />
+    </div>
+    <template v-if="!b.onboardingOpen">
     <div class="browser-body">
       <div
         class="sidebar-track"
@@ -305,7 +309,7 @@ onBeforeUnmount(() => {
       >
         <Icon name="sidebar" /></button
       >
-      <PageArea ref="pageArea" :sidebar-right="sidebarRight" :switching-side="switchingSide" @sidebar-closed="commitSidebarSide">
+      <PageArea ref="pageArea" :defer-layout="leavingOnboarding" :sidebar-right="sidebarRight" :switching-side="switchingSide" @sidebar-closed="commitSidebarSide">
         <template #titlebar>
           <!-- In split view each pane owns its toolbar. Keep one set of native caption buttons. -->
           <Teleport to=".browser-shell" defer :disabled="!split">
