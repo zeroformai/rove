@@ -419,6 +419,11 @@ test("individual motion choices work across presets, search and reload", async (
     await page.getByRole("button", { name: "动态效果设置", exact: true }).click();
   };
   await open();
+  const scroll = page.locator(".settings-scroll");
+  await expect(scroll).toHaveCSS("scroll-behavior", "smooth");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(scroll).toHaveCSS("scroll-behavior", "auto");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const jump = page.getByRole("combobox", { name: "跳转到分组" });
   await jump.selectOption({ label: "媒体播放" });
   await expect(page.getByRole("heading", { name: "媒体播放" })).toBeFocused();
@@ -441,8 +446,10 @@ test("individual motion choices work across presets, search and reload", async (
   await expect(tabs).toBeChecked();
   await expect(slide).not.toBeChecked();
   await effect("减少动态效果").click();
+  await expect(scroll).toHaveCSS("scroll-behavior", "auto");
   await expect(tilt).toBeChecked();
   await effect("减少动态效果").click();
+  await expect(scroll).toHaveCSS("scroll-behavior", "smooth");
   await page.reload();
   await expect(track).toHaveCSS("transition-duration", "0s");
   await chooseBrowserMenuItem(page, "设置");

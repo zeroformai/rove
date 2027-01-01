@@ -128,7 +128,7 @@ watch(active, async (section, previous) => {
   await nextTick();
   search.value?.focus({ preventScroll: true });
 });
-watch([query, selected], () => list.value?.scrollTo(0, 0), { flush: "post" });
+watch([query, selected], () => list.value?.scrollTo({ top: 0, left: 0, behavior: "instant" }), { flush: "post" });
 onMounted(() => search.value?.focus({ preventScroll: true }));
 
 function matches(...fields: string[]) {

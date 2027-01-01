@@ -151,7 +151,7 @@ watch(pagePath, (next, prev) => {
     prev,
     next,
   );
-  if (scroll.value) scroll.value.scrollTop = 0;
+  scroll.value?.scrollTo({ top: 0, behavior: "instant" });
   if (focusSuggestions && next === "general") focusSearchSuggestions();
 });
 function focusSearchSuggestions() {
@@ -983,11 +983,11 @@ watch(recording, (id) => {
 watch(
   () => props.url,
   () => {
-    if (scroll.value) scroll.value.scrollTop = 0;
+    scroll.value?.scrollTo({ top: 0, behavior: "instant" });
   },
 );
 watch(query, () => {
-  if (scroll.value) scroll.value.scrollTop = 0;
+  scroll.value?.scrollTo({ top: 0, behavior: "instant" });
 });
 watch(() => b.settings.searchEngine, (engine) => {
   if (!focusCustomSearch) return;

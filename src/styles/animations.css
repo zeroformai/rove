@@ -1,3 +1,16 @@
+/* Native input is animated by the WebView. Keep drag surfaces and the
+   frame-by-frame widget placement scrollers out of CSS scroll animations. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]),
+  :root:not([data-reduce-motion="true"]) :is(
+    .settings-navigation, .settings-scroll, .history-scroll, .downloads-list,
+    .library-nav-scroll, .library-filters, .library-list, .nt-widget-grid, .nt-discover,
+    .onboarding-visual, .onboarding-complete, .command-results, .tab-switcher-panel
+  ) {
+    scroll-behavior: smooth;
+  }
+}
+
 /* Shared motion for anchored menus and panels. */
 .toolbar-menu-enter-active, .toolbar-menu-leave-active { transition: opacity var(--motion-quick) ease-out; }
 .toolbar-menu-enter-from, .toolbar-menu-leave-to { opacity: 0; }

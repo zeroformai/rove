@@ -123,7 +123,7 @@ pub(crate) fn surface_color(dark: bool) -> wry::RGBA {
         (255, 255, 255, 255)
     }
 }
-fn browser_args(ui: bool, devtools_mcp: bool) -> String {
+fn browser_args(ui: bool, devtools_mcp: bool, smooth_scrolling: bool) -> String {
     let mut args = if ui {
         String::from("--autoplay-policy=user-gesture-required")
     } else {
@@ -131,6 +131,11 @@ fn browser_args(ui: bool, devtools_mcp: bool) -> String {
         // when the requesting frame no longer has a transient user gesture.
         String::from("--autoplay-policy=document-user-activation-required")
     };
+    args.push_str(if smooth_scrolling {
+        " --enable-smooth-scrolling"
+    } else {
+        " --disable-smooth-scrolling"
+    });
     // WebView2 writes the chosen port and browser endpoint to DevToolsActivePort.
     // Expose only the browsing environment through the MCP integration.
     let port = (!ui && devtools_mcp).then_some(0u16);
@@ -153,12 +158,12 @@ fn browser_args(ui: bool, devtools_mcp: bool) -> String {
 fn browsing_webview(
     context: &mut WebContext,
     environment: Option<ICoreWebView2Environment>,
-    devtools_mcp: bool,
+    args: String,
     font_fingerprint_protection: bool,
 ) -> WebViewBuilder<'_> {
     let builder = web_settings::browsing_builder(
         context,
-        browser_args(false, devtools_mcp),
+        args,
         font_fingerprint_protection,
     )
     .with_scroll_bar_style(ScrollBarStyle::FluentOverlay)
@@ -334,9 +339,9 @@ impl Drop for WebPopupRequest {
 type WebPopupInbox = Rc<RefCell<VecDeque<WebPopupRequest>>>;
 
 impl Page {
-    fn sync_back_swipe(&self, reduce_motion: bool) {
-        let script = crate::back_swipe::configure(self.view.can_go_back().unwrap_or(false), reduce_motion);
-        let _ = self.view.evaluate_script(script);
+    fn sync_page_motion(&self, reduce_motion: bool) {
+        let script = crate::page_motion::configure(self.view.can_go_back().unwrap_or(false), reduce_motion);
+        let _ = self.view.evaluate_script(&script);
     }
     fn exit_fullscreen(&self) -> wry::Result<()> {
         self.view.evaluate_script("if (document.fullscreenElement) document.exitFullscreen()")
@@ -653,7 +658,8 @@ struct App {
     web_recovery: recovery::Recovery,
     website_language_failed: bool,
     // These settings are fixed when the WebView2 environments start.
-    devtools_mcp_enabled: bool,
+    ui_args: String,
+    web_args: String,
     font_fingerprint_protection: bool,
     devtools_mcp_from_env: bool,
     web_preference_failures: web_settings::StartupPreferenceFailures,
@@ -798,6 +804,7 @@ pub fn run(update_message: Option<String>) -> Result<(), Box<dyn std::error::Err
             }
         });
     }
+    let smooth_scrolling = !state.settings.reduce_motion && crate::resize_surface::system_animations_enabled();
     let mut app = App {
         _instance: instance,
         agent_tabs: None,
@@ -902,7 +909,8 @@ pub fn run(update_message: Option<String>) -> Result<(), Box<dyn std::error::Err
         web_environment: None,
         web_recovery: Default::default(),
         website_language_failed: false,
-        devtools_mcp_enabled: state.settings.devtools_mcp || devtools_mcp_from_env,
+        ui_args: browser_args(true, false, smooth_scrolling),
+        web_args: browser_args(false, state.settings.devtools_mcp || devtools_mcp_from_env, smooth_scrolling),
         font_fingerprint_protection: state.settings.font_fingerprint_protection,
         devtools_mcp_from_env,
         web_preference_failures,
@@ -1845,7 +1853,7 @@ impl App {
         let source_id = reader_id.clone();
         let initial_document = Cell::new(true);
         let ticket = self.reader_epoch;
-        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection)
+        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.web_args.clone(), self.font_fingerprint_protection)
             .with_visible(false).with_focused(false).with_javascript_disabled()
             .with_transparent(true)
             .with_theme(if self.state.theme == "dark" { wry::Theme::Dark } else { wry::Theme::Light })
@@ -2484,7 +2492,7 @@ impl App {
     }
 
     fn clear_web_browsing_data(&mut self, kind: BrowsingDataKind) -> Result<WebView, Box<dyn std::error::Error>> {
-        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection)
+        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.web_args.clone(), self.font_fingerprint_protection)
             .with_url("about:blank")
             .with_visible(false)
             .with_focused(false)
@@ -2732,7 +2740,7 @@ impl App {
         });
         let extension_id = url::Url::parse(&tab.url).ok()
             .as_ref().and_then(model::extension_id).map(str::to_owned);
-        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection)
+        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.web_args.clone(), self.font_fingerprint_protection)
             .with_visible(false)
             .with_focused(false)
             .with_background_color(surface_color(self.state.theme == "dark"))
@@ -2751,7 +2759,7 @@ impl App {
             .with_initialization_script(include_str!("chrome-store-install.js"))
             .with_initialization_script_for_main_only(include_str!("now-playing-session.js"), false)
             // Keep native forward navigation and a fallback for gestures the page cannot claim.
-            .with_initialization_script(crate::back_swipe::SCRIPT)
+            .with_initialization_script(crate::page_motion::SCRIPT)
             .with_back_forward_navigation_gestures(true)
             // The page adapters use standard window requests. Websites have no application IPC.
             .build_as_child(self.window.as_ref().unwrap())?;
@@ -2964,7 +2972,7 @@ impl App {
             let epoch = self.preview_epoch;
             let key = tab.id.clone();
             let proxy = self.proxy.clone();
-            let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection)
+            let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.web_args.clone(), self.font_fingerprint_protection)
                 .with_visible(false).with_focused(false)
                 .with_theme(if self.state.theme == "dark" { wry::Theme::Dark } else { wry::Theme::Light })
                 .with_background_color(surface_color(self.state.theme == "dark"))
@@ -4536,7 +4544,7 @@ impl App {
         let ticket = uuid::Uuid::new_v4();
         let proxy = self.proxy.clone();
         let view = crate::extension_view::build(
-            browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection),
+            browsing_webview(&mut self.context, self.web_environment.clone(), self.web_args.clone(), self.font_fingerprint_protection),
             window,
             &page.url,
             page.options.as_ref(),
@@ -4677,7 +4685,7 @@ impl App {
         // Settings can be the only open tab. Use the browsing profile without
         // keeping an extra WebView that extensions would see as a tab.
         let window = self.window.as_ref().ok_or("窗口尚未就绪")?;
-        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.devtools_mcp_enabled, self.font_fingerprint_protection)
+        let view = browsing_webview(&mut self.context, self.web_environment.clone(), self.web_args.clone(), self.font_fingerprint_protection)
             .with_url("about:blank")
             .with_visible(false)
             .with_focused(false)
@@ -6395,7 +6403,7 @@ impl App {
                     if self.live_settings.borrow().reduce_motion != self.state.settings.reduce_motion {
                         for page in self.pages.values().chain(self.peek.iter().map(|p| &p.page))
                             .chain(self.reader.iter().map(|reader| &reader.original)) {
-                            page.sync_back_swipe(self.state.settings.reduce_motion);
+                            page.sync_page_motion(self.state.settings.reduce_motion);
                         }
                     }
                     *self.live_settings.borrow_mut() = self.state.settings.clone();
@@ -6516,7 +6524,7 @@ impl ApplicationHandler<Event> for App {
                         .header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src https://github-contributions-api.jogruber.de; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
                         .body(Cow::Borrowed(file.map(|f|f.contents()).unwrap_or(b"Not found"))).unwrap()
                 }).with_https_scheme(true).with_url("era://ui/index.html")
-                .with_additional_browser_args(browser_args(true, false))
+                .with_additional_browser_args(self.ui_args.clone())
                 .with_background_color(surface_color(dark))
                 .with_transparent(true)
                 .with_theme(if dark { wry::Theme::Dark } else { wry::Theme::Light })
@@ -6543,7 +6551,7 @@ impl ApplicationHandler<Event> for App {
             }
             if let Some(data) = self.context.data_directory().filter(|_| !self.state.settings.website_language.is_empty()) {
                 match web_settings::browsing_environment(
-                    data, browser_args(false, self.devtools_mcp_enabled),
+                    data, self.web_args.clone(),
                     self.font_fingerprint_protection, &self.state.settings.website_language,
                 ) {
                     Ok(environment) => self.web_environment = Some(environment),
@@ -6567,7 +6575,7 @@ impl ApplicationHandler<Event> for App {
                         .header("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'")
                         .body(Cow::Borrowed(file.map(|f|f.contents()).unwrap_or(b"Not found"))).unwrap()
                 }).with_https_scheme(true).with_url("era://ui/index.html?popup")
-                .with_additional_browser_args(browser_args(true, false))
+                .with_additional_browser_args(self.ui_args.clone())
                 .with_environment(ui_environment)
                 .with_background_color((0, 0, 0, 0))
                 .with_transparent(true)
@@ -7336,7 +7344,7 @@ impl ApplicationHandler<Event> for App {
             }
             Event::HistoryChanged(id, hwnd) => {
                 if let Some(page) = self.page_with_handle(&id, hwnd) {
-                    page.sync_back_swipe(self.state.settings.reduce_motion);
+                    page.sync_page_motion(self.state.settings.reduce_motion);
                 }
             }
             Event::Load(id, hwnd, phase) => {
@@ -7360,7 +7368,7 @@ impl ApplicationHandler<Event> for App {
                     }
                     PageLoad::Content(url) => (url, true),
                     PageLoad::Finished(url) => {
-                        page.sync_back_swipe(self.state.settings.reduce_motion);
+                        page.sync_page_motion(self.state.settings.reduce_motion);
                         (url, false)
                     }
                 };

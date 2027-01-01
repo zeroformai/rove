@@ -109,12 +109,36 @@ try {
   const web = await waitFor(() => pageBrowser.contexts().flatMap(c => c.pages()).find(p => p.url() === base + '/page/0'), 'fixture');
   web.setDefaultTimeout(5000);
   await web.waitForSelector('#next');
+  await web.emulateMedia({ reducedMotion: 'no-preference' });
+  const waitForScrollStyle = behavior => web.waitForFunction(
+    expected => getComputedStyle(document.documentElement).scrollBehavior === expected, behavior,
+    { timeout: 5000 },
+  );
+  await waitForScrollStyle('smooth');
+  const positions = await web.evaluate(async () => {
+    const samples = [];
+    scrollTo(0, 600);
+    for (let frame = 0; frame < 120 && scrollY < 600; frame++) {
+      await new Promise(requestAnimationFrame);
+      samples.push(scrollY);
+    }
+    scrollTo({ top: 0, behavior: 'instant' });
+    return samples;
+  });
+  assert(positions.some(y => y > 0 && y < 600) && positions.at(-1) === 600);
+  await web.emulateMedia({ reducedMotion: 'reduce' });
+  await waitForScrollStyle('auto');
+  await web.emulateMedia({ reducedMotion: 'no-preference' });
+  await web.evaluate(() => document.documentElement.style.scrollBehavior = 'auto');
+  await waitForScrollStyle('auto');
+  checks.push('viewport scrolls animate and respect reduced motion and site overrides');
   for (let index = 1; index <= rounds; index++) {
     await web.locator('#next').click();
     await web.waitForFunction(index => window.documentId === index, index, { timeout: 5000 });
     await heartbeat();
     if (index % 20 === 0) console.log(`Navigated ${index}/${rounds} articles`);
   }
+  await waitForScrollStyle('smooth');
   checks.push(`${rounds} ordinary link navigations keep the host responsive`);
   for (let index = 1; index <= 30; index++) {
     await web.locator('#route').click();

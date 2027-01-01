@@ -118,7 +118,7 @@ function applyFilters(value: FilterOptions) {
   selection.value = false;
   openClusters.value = {};
   shown.value = {};
-  if (scroller.value) scroller.value.scrollTop = 0;
+  scroller.value?.scrollTo({ top: 0, behavior: "instant" });
   request();
 }
 function loadMore() {
@@ -258,7 +258,7 @@ watch(() => b.historyReply, (reply) => {
     pageRows.value = entries;
     openClusters.value = {};
     shown.value = {};
-    if (scroller.value) scroller.value.scrollTop = 0;
+    scroller.value?.scrollTo({ top: 0, behavior: "instant" });
   }
   if (openFirst) openFirstResult();
   else if (hadFocus) void nextTick(() => {

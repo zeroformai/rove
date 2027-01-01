@@ -61,6 +61,19 @@ use windows::{
         },
     },
 };
+pub fn system_animations_enabled() -> bool {
+    let mut enabled = BOOL(1);
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut enabled as *mut _ as _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+    enabled.as_bool()
+}
+
 const SUBCLASS: usize = 0x52535641;
 const TIMER: usize = 1;
 // A 16 ms USER timer can round up to two 15.6 ms system ticks (~32 Hz).
@@ -877,14 +890,7 @@ impl Frame {
             }
         };
         let (sender, pixels) = mpsc::channel();
-        let mut enabled = BOOL(1);
-        let _ = SystemParametersInfoW(
-            SPI_GETCLIENTAREAANIMATION,
-            0,
-            Some(&mut enabled as *mut _ as _),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
-        );
-        let mut motion = Motion::new(appearance.reduce_motion || !enabled.as_bool());
+        let mut motion = Motion::new(appearance.reduce_motion || !system_animations_enabled());
         match start {
             Start::Drag(pose) => {
                 if let Some(pose) = pose {

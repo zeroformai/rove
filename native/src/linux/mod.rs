@@ -198,6 +198,14 @@ impl App {
         app.open_external_urls();
         let app = Rc::new(RefCell::new(app));
         Self::connect_titlebar(&app);
+        if let Some(settings) = window.settings() {
+            let weak = Rc::downgrade(&app);
+            settings.connect_gtk_enable_animations_notify(move |_| {
+                if let Some(app) = weak.upgrade() {
+                    app.borrow_mut().sync_pages();
+                }
+            });
+        }
         let weak = Rc::downgrade(&app);
         glib::MainContext::default().spawn_local(async move {
             while let Some(event) = receiver.next().await {
@@ -739,7 +747,10 @@ impl App {
             }
         }
         self.downloads.apply(&self.state.settings);
-        self.pages.sync(&self.state);
+        let reduce_motion = self.state.settings.reduce_motion
+            || self.window.settings().is_some_and(|gtk| !gtk.is_gtk_enable_animations());
+        pages::set_smooth_scrolling(&self.ui.webview(), !reduce_motion);
+        self.pages.sync(&self.state, reduce_motion);
         self.place_pages();
         let factor = self.pages.zoom_factor(&self.state);
         self.emit(json!({"type":"zoom","factor":factor}));

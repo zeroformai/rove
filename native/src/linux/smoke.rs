@@ -9,7 +9,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use webkit2gtk::{WebView as GtkWebView, WebViewExt};
+use webkit2gtk::{SettingsExt, WebView as GtkWebView, WebViewExt};
 use wry::WebViewExtUnix;
 
 #[test]
@@ -56,6 +56,21 @@ fn webkit_desktop_smoke() {
     });
     let id = app.borrow().state.active_tab.clone();
     let first = app.borrow().pages.view(&id).unwrap();
+    let animations = app.borrow().window.settings().unwrap().is_gtk_enable_animations();
+    for reduce in [false, true, false] {
+        {
+            let mut app = app.borrow_mut();
+            app.state.settings.reduce_motion = reduce;
+            app.sync_pages();
+        }
+        for view in [&ui, &first] {
+            assert_eq!(WebViewExt::settings(view).unwrap().enables_smooth_scrolling(), animations && !reduce);
+        }
+        until("viewport scrolling follows motion preferences", || {
+            js(&first, "getComputedStyle(document.documentElement).scrollBehavior")
+                == Some(json!(if animations && !reduce { "smooth" } else { "auto" }))
+        });
+    }
     assert_eq!(
         js(
             &first,

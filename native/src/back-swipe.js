@@ -130,8 +130,8 @@
       clear();
     }
   }
-  addEventListener('__rove_back_swipe', event => {
-    enabled = event.detail === true;
+  addEventListener('__rove_page_motion', event => {
+    enabled = event.detail?.back === true && !event.detail.reduce;
     sync();
   });
   reduced.addEventListener('change', sync);

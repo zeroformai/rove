@@ -47,6 +47,14 @@ pub enum Update {
     Message(Value),
 }
 
+pub(super) fn set_smooth_scrolling(view: &WebView, enabled: bool) {
+    if let Some(settings) = WebViewExt::settings(view) {
+        if settings.enables_smooth_scrolling() != enabled {
+            settings.set_enable_smooth_scrolling(enabled);
+        }
+    }
+}
+
 struct Page {
     view: WebView,
     container: gtk::Box,
@@ -56,9 +64,9 @@ struct Page {
 }
 
 impl Page {
-    fn sync_back_swipe(&self) {
-        let script = crate::back_swipe::configure(self.view.can_go_back(), self.reduce_motion);
-        self.view.evaluate_javascript(script, Some("roveSwipe"), None, None::<&gio::Cancellable>, |_| {});
+    fn sync_page_motion(&self) {
+        let script = crate::page_motion::configure(self.view.can_go_back(), self.reduce_motion);
+        self.view.evaluate_javascript(&script, Some("roveSwipe"), None, None::<&gio::Cancellable>, |_| {});
     }
 
     fn place(&self, rect: Option<Rect>) {
@@ -141,7 +149,7 @@ impl Pages {
         self.sidebar_menu.set(open);
     }
 
-    pub fn sync(&mut self, state: &State) {
+    pub fn sync(&mut self, state: &State, reduce_motion: bool) {
         self.link_labels.set(match state.settings.language.as_str() {
             "en" => ("Go to this page", "Open link in new tab"),
             "zh-TW" => ("前往這個頁面", "在新分頁中開啟這個連結"),
@@ -166,16 +174,17 @@ impl Pages {
         for id in visible_ids(state).into_iter().flatten() {
             if let Some(tab) = tabs.get(id) {
                 if !self.pages.contains_key(id) {
-                    let page = self.build(tab);
+                    let page = self.build(tab, reduce_motion);
                     self.pages.insert(tab.id.clone(), page);
                 }
             }
         }
         for (id, page) in &mut self.pages {
             let tab = tabs[id.as_str()];
-            if page.reduce_motion != state.settings.reduce_motion {
-                page.reduce_motion = state.settings.reduce_motion;
-                page.sync_back_swipe();
+            if page.reduce_motion != reduce_motion {
+                page.reduce_motion = reduce_motion;
+                set_smooth_scrolling(&page.view, !reduce_motion);
+                page.sync_page_motion();
             }
             if page.url != tab.url {
                 page.url.clone_from(&tab.url);
@@ -202,13 +211,14 @@ impl Pages {
         }
     }
 
-    fn build(&mut self, tab: &Tab) -> Page {
+    fn build(&mut self, tab: &Tab, reduce_motion: bool) -> Page {
         self.instance += 1;
         let instance = self.instance;
         let view = WebView::builder().web_context(&self.context).build();
+        set_smooth_scrolling(&view, !reduce_motion);
         if let Some(manager) = view.user_content_manager() {
             manager.add_script(&UserScript::for_world(
-                crate::back_swipe::SCRIPT, UserContentInjectedFrames::TopFrame,
+                crate::page_motion::SCRIPT, UserContentInjectedFrames::TopFrame,
                 UserScriptInjectionTime::Start, "roveSwipe", &[], &[],
             ));
         }
@@ -420,7 +430,7 @@ impl Pages {
             container,
             instance,
             url: tab.url.clone(),
-            reduce_motion: false,
+            reduce_motion,
         }
     }
 
@@ -438,7 +448,7 @@ impl Pages {
                     .filter(|page| page.instance == instance)?;
                 let tab = state.tabs.iter_mut().find(|tab| tab.id == id)?;
                 if matches!(change, Change::Finished | Change::Location) {
-                    page.sync_back_swipe();
+                    page.sync_page_motion();
                 }
                 let mut changed = false;
                 if matches!(change, Change::Started | Change::Finished) {

@@ -37,6 +37,9 @@ html[data-reader-fade="false"] { transition: none !important; }
 html[data-reader-style="false"] { --reader-layout-duration: 0ms !important; --reader-color-duration: 0ms !important; }
 html[data-reduce-motion="true"] { transition-duration: 80ms; --reader-layout-duration:0ms; --reader-color-duration:80ms; }
 html[data-reduce-motion="true"] [data-reader-reveal] { opacity: 1; filter: none; transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion="true"]) { scroll-behavior: smooth; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { transition-duration: 80ms !important; --reader-layout-duration:0ms; --reader-color-duration:80ms; }
   html [data-reader-reveal] { opacity: 1; filter: none; transition: none; }
